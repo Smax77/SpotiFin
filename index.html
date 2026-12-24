@@ -14,10 +14,10 @@
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <style>
 :root{
-  --bg:#000;--surface:#121212;--surface2:#1f1f1f;--surface3:#2a2a2a;--line:rgba(255,255,255,.08);
-  --text:#fff;--muted:#b3b3b3;--dim:#7c7c7c;--accent:#1ed760;--accent-press:#1abc54;
+  --bg:#000;--surface:#121212;--surface2:#181818;--surface3:#282828;--line:rgba(255,255,255,.08);
+  --text:#fff;--muted:#b3b3b3;--dim:#7c7c7c;--accent:#1db954;--accent-press:#1aa34a;
   --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);
-  --tabh:58px;--minih:60px;--radius:10px;
+  --tabh:60px;--minih:64px;--radius:8px;
   --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -48,6 +48,7 @@ img{display:block}
 .topbar h1{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:8px 0 2px}
 .topbar-row h1{margin:0}
 .avatar{width:32px;height:32px;border-radius:50%;background:var(--accent);color:#000;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center}
+.profile-btn{width:32px;height:32px;border-radius:50%;background:var(--accent);color:#000;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;flex:none}
 .source-pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--muted);background:var(--surface2);border:1px solid var(--line);border-radius:999px;padding:5px 10px;max-width:70%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .source-pill .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);flex:none}
 .source-pill.off .dot{background:#e04545}
@@ -94,11 +95,11 @@ img{display:block}
 .icon-btn:active{background:rgba(255,255,255,.08);color:#fff}
 .icon-btn.liked{color:var(--accent)}
 .icon-btn.playing{color:var(--accent)}
-.badge{font-size:9px;font-weight:800;letter-spacing:.04em;border:1px solid var(--dim);color:var(--muted);border-radius:3px;padding:1px 4px;margin-left:6px;vertical-align:2px}
+.badge{font-size:9px;font-weight:800;letter-spacing:.04em;background:#fff;color:#000;border-radius:2px;padding:1px 4px;margin-left:6px;vertical-align:2px}
 .num{width:22px;text-align:center;color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums;flex:none}
 
 /* ---------- search ---------- */
-.searchbox{display:flex;align-items:center;gap:8px;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:0 10px;height:44px;margin-top:10px}
+.searchbox{display:flex;align-items:center;gap:8px;background:var(--surface2);border:1px solid var(--line);border-radius:500px;padding:0 16px;height:44px;margin-top:10px}
 .searchbox input{flex:1;min-width:0;background:none;border:0;outline:none;color:#fff;font-size:16px;height:100%}
 .searchbox input::placeholder{color:var(--dim)}
 .searchbox .ic{color:var(--muted)}
@@ -132,7 +133,7 @@ img{display:block}
 .lib-tile .name{font-size:16px;font-weight:700}
 .lib-tile .sub{font-size:13px;color:var(--muted);margin-top:3px}
 .head-actions{display:flex;gap:6px;align-items:center}
-.mod-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:10px}
+.mod-card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px;margin-top:10px}
 .mod-top{display:flex;align-items:center;gap:12px}
 .mod-logo{width:42px;height:42px;border-radius:10px;background:linear-gradient(135deg,#1db954,#0a5a2b);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:18px;color:#000;flex:none}
 .mod-name{font-size:16px;font-weight:800}
@@ -162,7 +163,7 @@ img{display:block}
 .mod-err{color:#ff8f8f;font-size:12px;line-height:1.4;margin-top:8px;word-break:break-word}
 
 /* ---------- mini player ---------- */
-.miniplayer{position:absolute;left:8px;right:8px;bottom:calc(var(--tabh) + var(--sab) + 6px);z-index:20;background:#232323;border-radius:10px;overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.06)}
+.miniplayer{position:absolute;left:8px;right:8px;bottom:calc(var(--tabh) + var(--sab) + 6px);z-index:20;background:linear-gradient(90deg,#4a2121 0%,#2c1212 100%);border-radius:8px;overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.06)}
 .mini-bar{height:2px;background:rgba(255,255,255,.14)}
 .mini-bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s linear}
 .mini-inner{display:flex;align-items:center;gap:6px;padding:7px 6px 7px 8px;height:var(--minih)}
@@ -173,7 +174,7 @@ img{display:block}
 .mini-artist{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px}
 
 /* ---------- tab bar ---------- */
-.tabbar{display:flex;align-items:flex-start;justify-content:space-around;height:calc(var(--tabh) + var(--sab));padding-bottom:var(--sab);background:#000;border-top:1px solid var(--line);flex:none;z-index:21;position:relative}
+.tabbar{display:flex;align-items:flex-start;justify-content:space-around;height:calc(var(--tabh) + var(--sab));padding-bottom:var(--sab);background:#000;border-top:1px solid #282828;flex:none;z-index:21;position:relative}
 .tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:var(--tabh);color:var(--dim);font-size:10px;font-weight:600;letter-spacing:.01em}
 .tab .ic svg{width:23px;height:23px}
 .tab.active{color:#fff}
@@ -185,14 +186,40 @@ img{display:block}
 .view-head{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;padding:calc(var(--sat) + 8px) 12px 8px;background:linear-gradient(rgba(18,18,18,.96),rgba(18,18,18,.75) 70%,transparent);z-index:2}
 .view-head .title-sm{font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .view-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 16px calc(150px + var(--sab))}
-.view-hero{display:flex;flex-direction:column;align-items:flex-start;padding:6px 0 4px}
+.view-hero{display:flex;flex-direction:column;align-items:center;padding:6px 0 4px;text-align:center}
 .view-hero .hero-art{width:190px;height:190px;border-radius:8px;object-fit:cover;box-shadow:0 12px 34px rgba(0,0,0,.55);background:var(--surface3)}
 .view-hero .hero-art.grad{display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#4b2fb5,#9a7bff)}
 .view-hero .hero-art.grad svg{width:70px;height:70px;fill:#fff}
 .view-hero .kind{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-top:18px}
 .view-hero h2{font-size:26px;font-weight:900;letter-spacing:-.02em;margin:6px 0 4px;line-height:1.12;word-break:break-word}
+.artist-hero{position:relative;height:260px;border-radius:8px;margin:6px 0 12px;background:#2a2a2a center/cover no-repeat;overflow:hidden}
+.artist-hero .artist-hero-overlay{position:absolute;left:0;right:0;bottom:0;padding:18px 16px;background:linear-gradient(transparent,rgba(0,0,0,.85));color:#fff}
+.artist-hero h2{font-size:30px;font-weight:900;margin:6px 0 4px}
+.artist-hero .verified{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#fff;margin:4px 0 2px}
+.artist-hero .verified .ic svg{width:14px;height:14px;fill:var(--accent)}
+.artist-hero .meta{font-size:12px;color:#b3b3b3;margin-top:2px}
+.release-card{display:flex;align-items:center;gap:12px;padding:8px 0;width:100%;text-align:left}
+.release-card:active{opacity:.72}
+.release-cover{width:80px;height:80px;border-radius:4px;background:var(--surface3);object-fit:cover;flex:none}
+.release-info{flex:1;min-width:0}
+.release-title{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.release-sub{font-size:13px;color:var(--muted);margin-top:2px}
+.release-latest{display:flex;align-items:center;gap:14px;padding:10px 0;width:100%;text-align:left}
+.release-latest:active{opacity:.72}
+.release-latest .release-cover{width:120px;height:120px;border-radius:6px}
+.tabs-row{display:flex;gap:22px;padding:10px 0 4px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.tab-pill{font-size:15px;font-weight:700;color:var(--muted);padding:6px 0;position:relative}
+.tab-pill.active{color:#fff}
+.tab-pill.active::after{content:'';position:absolute;left:0;right:0;bottom:-5px;height:2px;background:#fff}
+.filter-row{display:flex;gap:8px;overflow-x:auto;padding:8px 0 12px;scrollbar-width:none}
+.home-filters{flex:1;padding:0 0 0 12px;margin:0}
+.filter-row::-webkit-scrollbar{display:none}
+.filter-pill{flex:none;font-size:13px;font-weight:700;padding:8px 14px;border-radius:500px;background:var(--surface2);color:#fff;border:1px solid var(--line)}
+.filter-pill.active{background:#fff;color:#000;border-color:#fff}
+.verified{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin:4px 0 2px}
+.verified .ic svg{width:14px;height:14px;fill:var(--accent)}
 .view-hero .meta{font-size:13px;color:var(--muted)}
-.view-actions{display:flex;align-items:center;gap:14px;padding:16px 0 8px}
+.view-actions{display:flex;align-items:center;justify-content:space-between;padding:16px 0 8px}
 .round-play{width:54px;height:54px;border-radius:50%;background:var(--accent);color:#000;display:flex;align-items:center;justify-content:center;flex:none}
 .round-play:active{background:var(--accent-press);transform:scale(.96)}
 .round-play .ic svg{width:26px;height:26px}
@@ -264,6 +291,7 @@ input[type=range].seek::-moz-range-thumb{width:12px;height:12px;border:0;border-
   .play-btn{width:58px;height:58px}
 }
 </style>
+<link rel="stylesheet" href="spotify-ui-clone/style.css">
 </head>
 <body>
 <div id="app">
@@ -271,10 +299,14 @@ input[type=range].seek::-moz-range-thumb{width:12px;height:12px;border:0;border-
     <section id="screen-home" class="screen active">
       <header class="topbar">
         <div class="topbar-row">
-          <span class="source-pill" id="source-pill"><i class="dot"></i><span id="source-pill-text">Loading source…</span></span>
-          <span class="avatar" aria-hidden="true">S</span>
+          <span class="profile-btn" aria-hidden="true">S</span>
+          <div class="filter-row home-filters">
+            <button class="filter-pill active">All</button>
+            <button class="filter-pill">Music</button>
+            <button class="filter-pill">Podcasts</button>
+            <button class="filter-pill">Audiobooks</button>
+          </div>
         </div>
-        <h1 id="greeting">Good evening</h1>
       </header>
       <div id="home-body" class="screen-body"></div>
     </section>
@@ -322,7 +354,7 @@ input[type=range].seek::-moz-range-thumb{width:12px;height:12px;border:0;border-
   <nav id="tabbar" class="tabbar" aria-label="Main">
     <button class="tab active" data-tab="home"><span class="ic" data-icon="home"></span><span>Home</span></button>
     <button class="tab" data-tab="search"><span class="ic" data-icon="search"></span><span>Search</span></button>
-    <button class="tab" data-tab="library"><span class="ic" data-icon="library"></span><span>Library</span></button>
+    <button class="tab" data-tab="library"><span class="ic" data-icon="library"></span><span>Your Library</span></button>
   </nav>
 
   <section id="view" class="overlay hidden" aria-hidden="true">

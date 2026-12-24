@@ -27,6 +27,7 @@ export const state = {
   searches: read('searches', []), // [string]
   activeModuleId: read('activeModuleId', 'tidals-morgk'),
   bridgeUrl: read('bridgeUrl', ''),
+  bridgeEnabled: read('bridgeEnabled', false),
   moduleStats: read('moduleStats', {}), // moduleId -> { ok, fail }
   moduleSettings: read('moduleSettings', {}), // moduleId -> { key: value }
   userModules: read('userModules', []), // [{ info, code, source, url }]
@@ -35,7 +36,7 @@ export const state = {
 
 export function save(key) {
   if (key === 'liked' || key === 'playlists' || key === 'recents' || key === 'searches' ||
-      key === 'activeModuleId' || key === 'bridgeUrl' || key === 'moduleSettings' || key === 'userModules' || key === 'moduleStats') {
+      key === 'activeModuleId' || key === 'bridgeUrl' || key === 'bridgeEnabled' || key === 'moduleSettings' || key === 'userModules' || key === 'moduleStats') {
     write(key, state[key]);
   } else if (key === 'searchCache') {
     pruneCache();

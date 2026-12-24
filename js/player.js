@@ -16,6 +16,8 @@ export class Player {
     this.error = null;
     this.token = 0;
     this.resolver = null;
+    this._skipModules = new Set();
+    this._audioRetried = false;
     this.listeners = new Set();
 
     this.audio.addEventListener('playing', () => {
@@ -32,6 +34,18 @@ export class Player {
     this.audio.addEventListener('ended', () => this.handleEnded());
     this.audio.addEventListener('error', () => {
       if (!this.current) return;
+      const failed = this.current._playedBy || this.current._m;
+      if (failed) this._skipModules.add(failed);
+      if (typeof window !== 'undefined' && typeof window.__clearStreamCache === 'function') {
+        try { window.__clearStreamCache(); } catch (e) { /* ignore */ }
+      }
+      if (!this._audioRetried) {
+        this._audioRetried = true;
+        setTimeout(() => {
+          if (this.current) this.loadCurrent(true).catch(() => {});
+        }, 250);
+        return;
+      }
       this.loading = false;
       this.error = 'Could not load the audio stream.';
       this.emit();
@@ -101,9 +115,15 @@ export class Player {
 
   async loadCurrent(autoplay) {
     const track = this.index !== undefined ? this.queue[this.index] : null;
+    const newTrack = this.current !== track;
+    if (newTrack) {
+      this._skipModules = new Set();
+      this._audioRetried = false;
+    }
     const token = ++this.token;
     this.current = track;
     this.error = null;
+    this._retried = false;
     if (!track) {
       this.audio.pause();
       this.audio.removeAttribute('src');
@@ -114,7 +134,7 @@ export class Player {
     this.emit();
     try {
       if (!this.resolver) throw new Error('No music source is ready.');
-      const stream = await this.resolver(track);
+      const stream = await this.resolver(track, { skip: [...this._skipModules] });
       if (token !== this.token) return;
       if (!stream || !stream.streamUrl) throw new Error('The module returned no stream URL.');
       if (stream.track && stream.track.audioQuality && !track.audioQuality) {

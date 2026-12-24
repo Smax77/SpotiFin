@@ -199,6 +199,7 @@ export function cleanTrack(track, moduleId) {
     albumId: track.albumId !== undefined && track.albumId !== null ? String(track.albumId) : null,
     artistId: track.artistId !== undefined && track.artistId !== null ? String(track.artistId) : null,
     albumCover: track.albumCover || track.cover || '',
+    isrc: track.isrc || track.ISRC || '',
     url: track.url || '',
     duration: Number.isFinite(dur) && dur > 0 ? Math.round(dur) : 0,
     explicit: Boolean(track.explicit),

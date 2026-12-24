@@ -103,7 +103,7 @@ const GENRES = [
 /* ------------------------------------------------------------------ state */
 const player = new Player();
 const modules = new Map();
-const moduleFetch = createModuleFetch(() => state.bridgeUrl);
+const moduleFetch = createModuleFetch(() => (state.bridgeEnabled ? state.bridgeUrl : ''));
 let bootError = null;
 let booting = true;
 let moduleAddError = '';
@@ -291,6 +291,7 @@ async function removeModule(id) {
 function updateSourcePill() {
   const pill = $('source-pill');
   const text = $('source-pill-text');
+  if (!pill || !text) return;
   const mod = activeModule();
   if (booting && !mod) {
     pill.classList.remove('off');
@@ -319,8 +320,8 @@ function friendlyError(message) {
 }
 
 /* ------------------------------------------------------------------ module ranking */
-const BUILTIN_FILES = ['ash-baby.8spine', 'youtube-music-direct.8spine'];
-const BUILTIN_IDS = new Set(['tidals-morgk', 'youtube-music-direct']);
+const BUILTIN_FILES = ['ash-baby.8spine', 'youtube-music-direct.8spine', 'jiosaavn-direct.8spine'];
+const BUILTIN_IDS = new Set(['tidals-morgk', 'youtube-music-direct', 'jiosaavn-direct']);
 
 function moduleStats(id) {
   const st = state.moduleStats[id];
@@ -351,7 +352,8 @@ function moduleScore(entry) {
   const st = moduleStats(entry.info.id);
   const total = st.ok + st.fail;
   const rate = total ? st.ok / total : 0.5;
-  return rate * 10 + moduleQualityScore(entry.info) + (entry.builtin ? 0.1 : 0);
+  // Quality matters most: try the highest-quality sources first, then the most reliable ones.
+  return moduleQualityScore(entry.info) * 10 + rate + (entry.builtin ? 0.1 : 0);
 }
 
 // Modules in order of preference: the preferred module first, then the best ones.
@@ -422,6 +424,22 @@ function pickBestMatch(track, candidates) {
   return best;
 }
 
+function scoredMatches(track, candidates) {
+  const out = [];
+  const wantArtist = primaryArtist(track.artist);
+  for (const c of candidates || []) {
+    const tScore = similarity(track.title, c.title);
+    if (tScore < 0.6) continue;
+    const aScore = similarity(wantArtist, primaryArtist(c.artist));
+    if (aScore < 0.35 && tScore < 0.95) continue;
+    let score = tScore * 2 + aScore;
+    if (c.duration && track.duration && Math.abs(c.duration - track.duration) < 12) score += 0.3;
+    out.push({ c, score });
+  }
+  out.sort((a, b) => b.score - a.score);
+  return out.map((x) => x.c);
+}
+
 /* ------------------------------------------------------------------ playback */
 const streamCache = new Map();
 const STREAM_TTL = 4 * 60 * 1000;
@@ -429,6 +447,7 @@ const PLAY_TTL = 15 * 60 * 1000;
 function clearStreamCache() {
   streamCache.clear();
 }
+try { window.__clearStreamCache = clearStreamCache; } catch (e) { /* ignore */ }
 
 // Quality ladder: preferred quality first, then the next lower quality the module offers.
 function qualityLadder(moduleId, preferred) {
@@ -441,17 +460,18 @@ function qualityLadder(moduleId, preferred) {
   const all = Array.from(new Set([want, ...options]));
   all.sort((a, b) => (rank[b] || 0) - (rank[a] || 0));
   const idx = Math.max(0, all.indexOf(want));
-  return all.slice(idx, idx + 2);
+  // Try every quality from the preferred one downward, so a bad quality falls back to the next one.
+  return all.slice(idx);
 }
 
 function isBlockedError(message) {
   return /failed to fetch|networkerror|cors|load failed/i.test(String(message || ''));
 }
 
-async function tryResolveStream(entry, trackId, track) {
+async function tryResolveStream(entry, trackId, track, qualityHint) {
   const settings = getModuleSettings(entry.info.id);
-  const preferred = settings.quality || 'LOSSLESS';
-  const ladder = qualityLadder(entry.info.id, preferred);
+  const preferred = qualityHint || settings.quality || 'LOSSLESS';
+  const ladder = qualityHint ? [qualityHint] : qualityLadder(entry.info.id, preferred);
   let lastErr = null;
   for (const q of ladder) {
     try {
@@ -483,24 +503,33 @@ function finishStream(track, stream, key, entry, matched) {
 // Resolve a playable stream for any track:
 // 1. the module that gave the track (or the match saved from an earlier try)
 // 2. the other modules, best first: search the song and play the best match
-player.resolver = async (track) => {
+player.resolver = async (track, opts) => {
+  opts = opts || {};
+  const bypassCache = Boolean(opts.bypassCache);
+  const cacheResult = opts.cache !== false;
+  const qualityHint = opts.qualityHint || null;
+  const skip = new Set(opts.skip || []);
   if (track && track._localUrl) return { streamUrl: track._localUrl, ts: Date.now() };
   const key = trackKey(track);
-  const hit = streamCache.get(key);
-  if (hit && Date.now() - hit.ts < STREAM_TTL) return hit;
+  if (!bypassCache) {
+    const hit = streamCache.get(key);
+    if (hit && Date.now() - hit.ts < STREAM_TTL) return hit;
+  }
 
   const ownId = track._m || state.activeModuleId;
-  const order = rankedModules(ownId);
+  const order = rankedModules(ownId).filter((e) => !skip.has(e.info.id));
   if (!order.length) throw new Error('No music source is installed.');
   let lastErr = null;
 
   // Saved match from an earlier try
   const saved = track._play;
-  if (saved && modules.has(saved.m) && Date.now() - saved.ts < PLAY_TTL) {
+  if (saved && !skip.has(saved.m) && modules.has(saved.m) && Date.now() - saved.ts < PLAY_TTL) {
     try {
-      const stream = await tryResolveStream(modules.get(saved.m), saved.id, track);
+      const stream = await tryResolveStream(modules.get(saved.m), saved.id, track, qualityHint);
       recordModuleResult(saved.m, true);
-      return finishStream(track, stream, key, modules.get(saved.m), true);
+      const out = finishStream(track, stream, key, modules.get(saved.m), true);
+      if (!cacheResult) streamCache.delete(key);
+      return out;
     } catch (e) {
       lastErr = e;
       recordModuleResult(saved.m, false);
@@ -509,13 +538,15 @@ player.resolver = async (track) => {
 
   // The module that gave the track
   let ownErr = null;
-  if (modules.has(ownId) && !(saved && saved.m === ownId)) {
+  if (!skip.has(ownId) && modules.has(ownId) && !(saved && saved.m === ownId)) {
     const own = modules.get(ownId);
     try {
-      const stream = await tryResolveStream(own, track.id, track);
+      const stream = await tryResolveStream(own, track.id, track, qualityHint);
       recordModuleResult(ownId, true);
       track._play = { m: ownId, id: track.id, ts: Date.now() };
-      return finishStream(track, stream, key, own, false);
+      const out = finishStream(track, stream, key, own, false);
+      if (!cacheResult) streamCache.delete(key);
+      return out;
     } catch (e) {
       ownErr = e;
       lastErr = e;
@@ -523,22 +554,39 @@ player.resolver = async (track) => {
     }
   }
 
-  // Other modules: search this song and use the best match
+  // Other modules: search this song and try the best few matches, with a simpler query as backup.
+  const searchQueries = [track.title + ' ' + primaryArtist(track.artist), track.title];
   for (const entry of order) {
     if (entry.info.id === ownId) continue;
-    try {
-      const res = await entry.module.searchTracks(track.title + ' ' + primaryArtist(track.artist), 8, contextFor(entry.info.id));
-      const list = ((res && res.tracks) || []).map((t) => cleanTrack(t, entry.info.id)).filter(Boolean);
-      const match = pickBestMatch(track, list);
-      if (!match) continue;
-      const stream = await tryResolveStream(entry, match.id, match);
-      recordModuleResult(entry.info.id, true);
-      track._play = { m: entry.info.id, id: match.id, ts: Date.now() };
-      toast('Playing with ' + entry.info.name);
-      return finishStream(track, stream, key, entry, true);
-    } catch (e) {
-      lastErr = e;
-      recordModuleResult(entry.info.id, false);
+    if (skip.has(entry.info.id)) continue;
+    // YouTube Music needs the network bridge in the browser; skip it when none is set.
+    if (entry.info.id === 'youtube-music-direct' && !String(state.bridgeUrl || '').trim()) continue;
+    for (const q of searchQueries) {
+      let list = [];
+      try {
+        const res = await entry.module.searchTracks(q, 8, contextFor(entry.info.id));
+        list = ((res && res.tracks) || []).map((t) => cleanTrack(t, entry.info.id)).filter(Boolean);
+      } catch (e) {
+        lastErr = e;
+        recordModuleResult(entry.info.id, false);
+        break;
+      }
+      const matches = scoredMatches(track, list).slice(0, 3);
+      if (!matches.length) continue;
+      for (const match of matches) {
+        try {
+          const stream = await tryResolveStream(entry, match.id, match, qualityHint);
+          recordModuleResult(entry.info.id, true);
+          track._play = { m: entry.info.id, id: match.id, ts: Date.now() };
+          toast('Playing with ' + entry.info.name);
+          const out = finishStream(track, stream, key, entry, true);
+          if (!cacheResult) streamCache.delete(key);
+          return out;
+        } catch (e) {
+          lastErr = e;
+          recordModuleResult(entry.info.id, false);
+        }
+      }
     }
   }
 
@@ -548,16 +596,18 @@ player.resolver = async (track) => {
     await new Promise((r) => setTimeout(r, 350));
     const own = modules.get(ownId);
     try {
-      const stream = await tryResolveStream(own, track.id, track);
+      const stream = await tryResolveStream(own, track.id, track, qualityHint);
       recordModuleResult(ownId, true);
       track._play = { m: ownId, id: track.id, ts: Date.now() };
-      return finishStream(track, stream, key, own, false);
+      const out = finishStream(track, stream, key, own, false);
+      if (!cacheResult) streamCache.delete(key);
+      return out;
     } catch (e) {
       lastErr = e;
     }
   }
 
-  throw lastErr || new Error('No module could play this song.');
+  throw new Error('No source could play this song.' + (lastErr && lastErr.message ? ' ' + lastErr.message : ''));
 };
 
 function playList(tracks, index, label) {
@@ -740,7 +790,6 @@ function greetingText() {
 }
 
 function renderHome() {
-  $('greeting').textContent = greetingText();
   const body = $('home-body');
   const recents = state.recents;
   const liked = likedTracks();
@@ -1056,12 +1105,15 @@ function trackRowHTML(t, idx, listId, opts = {}) {
   const liked = isLiked(t);
   const current = player.current && trackKey(player.current) === key;
   const num = opts.number != null ? '<span class="num">' + opts.number + '</span>' : '';
+  const showArt = opts.art !== false;
+  const showAlbum = opts.album !== false;
+  const sub = showAlbum && t.album ? esc(t.artist) + ' · ' + esc(t.album) : esc(t.artist);
   return (
     '<div class="track-row' + (current ? ' current' : '') + '" data-act="play" data-list="' + listId + '" data-idx="' + idx + '" role="button" tabindex="0">' +
     num +
-    artHTML(t.albumCover, 'track-art') +
+    (showArt ? artHTML(t.albumCover, 'track-art') : '') +
     '<div class="track-info"><div class="track-title">' + esc(t.title) + (t.explicit ? '<span class="badge">E</span>' : '') + '</div>' +
-    '<div class="track-sub">' + esc(t.artist) + (t.album ? ' · ' + esc(t.album) : '') + '</div></div>' +
+    '<div class="track-sub">' + sub + '</div></div>' +
     '<div class="track-side">' +
     '<button class="icon-btn' + (liked ? ' liked' : '') + '" data-act="like" data-key="' + esc(key) + '" aria-label="Like"><span class="ic sm" data-icon="' + (liked ? 'heart-fill' : 'heart') + '"></span></button>' +
     '<button class="icon-btn" data-act="more" data-key="' + esc(key) + '" aria-label="More options"><span class="ic sm" data-icon="more"></span></button>' +
@@ -1120,12 +1172,18 @@ function renderLibrary() {
       html += '<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:4px">';
       keys.forEach((key) => {
         const def = defs[key] || {};
-        if (!Array.isArray(def.options)) return;
-        html += '<div class="setting-row"><div><div class="lbl">' + esc(def.label || key) + '</div>' +
-          (def.description ? '<div class="desc">' + esc(def.description) + '</div>' : '') + '</div>' +
-          '<select data-setting="' + esc(key) + '" data-module="' + esc(info.id) + '">' +
-          def.options.map((o) => '<option value="' + esc(o.value) + '"' + (String(o.value) === String(values[key]) ? ' selected' : '') + '>' + esc(o.label || o.value) + '</option>').join('') +
-          '</select></div>';
+        const value = (values && values[key] != null) ? values[key] : (def.defaultValue != null ? def.defaultValue : '');
+        if (Array.isArray(def.options)) {
+          html += '<div class="setting-row"><div><div class="lbl">' + esc(def.label || key) + '</div>' +
+            (def.description ? '<div class="desc">' + esc(def.description) + '</div>' : '') + '</div>' +
+            '<select data-setting="' + esc(key) + '" data-module="' + esc(info.id) + '">' +
+            def.options.map((o) => '<option value="' + esc(o.value) + '"' + (String(o.value) === String(value) ? ' selected' : '') + '>' + esc(o.label || o.value) + '</option>').join('') +
+            '</select></div>';
+        } else {
+          html += '<div class="setting-row"><div><div class="lbl">' + esc(def.label || key) + '</div>' +
+            (def.description ? '<div class="desc">' + esc(def.description) + '</div>' : '') + '</div>' +
+            '<input type="text" data-setting="' + esc(key) + '" data-module="' + esc(info.id) + '" value="' + esc(value) + '" placeholder="' + esc(def.placeholder || '') + '" style="width:180px"></div>';
+        }
       });
       html += '</div>';
     }
@@ -1165,11 +1223,12 @@ function renderLibrary() {
     '<p class="hint">Modules run in this browser. A module works only if its music API allows browser requests (CORS).</p></div>';
 
   // Network bridge (for modules whose API blocks browser requests, such as YouTube Music)
-  html += '<div class="mod-card"><div class="mod-name" style="font-size:14px">Network bridge <span class="label">OPTIONAL</span></div>' +
+  html += '<div class="mod-card"><div class="setting-row"><div><div class="mod-name" style="font-size:14px">Network bridge <span class="label">OPTIONAL</span></div><div class="desc">Use a deployed bridge for YouTube Music.</div></div>' +
+    '<button class="btn small ' + (state.bridgeEnabled ? 'green' : 'ghost') + '" data-act="toggleBridge">' + (state.bridgeEnabled ? 'On' : 'Off') + '</button></div>' +
     '<p class="hint">YouTube Music blocks direct browser requests. If a module fails with a CORS error, deploy the small bridge in <code>worker/cors-bridge.js</code> (see README) and paste its URL here.</p>' +
     '<div class="field"><input id="bridge-url" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://your-bridge.workers.dev" value="' + esc(state.bridgeUrl || '') + '">' +
     '<button class="btn green small" data-act="saveBridge">Save</button></div>' +
-    (state.bridgeUrl ? '<div style="margin-top:10px;display:flex;align-items:center;gap:10px"><span class="label">ACTIVE</span><span class="mod-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">' + esc(state.bridgeUrl) + '</span><button class="btn ghost small" data-act="clearBridge">Remove</button></div>' : '') +
+    (state.bridgeUrl ? '<div style="margin-top:10px;display:flex;align-items:center;gap:10px"><span class="label">' + (state.bridgeEnabled ? 'ACTIVE' : 'SAVED') + '</span><span class="mod-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">' + esc(state.bridgeUrl) + '</span><button class="btn ghost small" data-act="clearBridge">Remove</button></div>' : '') +
     '</div>';
 
   html += '</div>';
@@ -1185,7 +1244,9 @@ function saveBridge() {
     return;
   }
   state.bridgeUrl = value;
+  if (value) state.bridgeEnabled = true;
   save('bridgeUrl');
+  save('bridgeEnabled');
   clearStreamCache();
   toast(value ? 'Network bridge saved' : 'Network bridge removed');
   renderLibrary();
@@ -1300,7 +1361,130 @@ function openGroupView(groupType, data) {
 }
 
 function openArtistGroup(group) {
-  openGroupView('artist', { name: group.name, cover: group.cover, tracks: group.tracks });
+  currentView = {
+    type: 'group',
+    groupType: 'artist',
+    title: group.name,
+    subtitle: 'Artist',
+    cover: group.cover || '',
+    tracks: group.tracks || [],
+    releases: null,
+    releasesLoading: true,
+    releasesError: null,
+  };
+  showOverlay($('view'));
+  renderView();
+  loadArtistReleases(group.name, currentView);
+}
+
+async function fetchItunesArtistAlbums(artist) {
+  const q = encodeURIComponent(String(artist || ''));
+  const res = await fetch('https://itunes.apple.com/search?term=' + q + '&entity=album&limit=50');
+  if (!res.ok) throw new Error('iTunes search failed');
+  const data = await res.json();
+  let list = (data.results || [])
+    .filter((r) => r.wrapperType === 'collection')
+    .map((r) => ({
+      id: String(r.collectionId),
+      title: r.collectionName || 'Unknown',
+      artist: r.artistName || artist,
+      cover: String(r.artworkUrl100 || '').replace('100x100', '600x600'),
+      releaseDate: r.releaseDate || '',
+      trackCount: Number(r.trackCount || 0),
+    }));
+  const exact = list.filter((a) => String(a.artist).toLowerCase() === String(artist).toLowerCase());
+  if (exact.length) list = exact;
+  const seen = new Set();
+  list = list.filter((a) => {
+    if (seen.has(a.id)) return false;
+    seen.add(a.id);
+    return true;
+  });
+  list.sort((a, b) => new Date(b.releaseDate || 0) - new Date(a.releaseDate || 0));
+  return list;
+}
+
+function albumReleaseType(album) {
+  const t = String(album.title || '').toLowerCase();
+  if (t.includes(' - single') || album.trackCount === 1) return 'single';
+  if (t.includes(' - ep') || t.includes(' ep')) return 'ep';
+  if (t.includes('compilation') || t.includes('greatest hits') || t.includes('best of')) return 'compilation';
+  return 'album';
+}
+
+function renderArtistReleases(cv) {
+  if (cv.releasesLoading) return '<div class="status"><div class="spinner"></div>Loading releases…</div>';
+  if (cv.releasesError) return '<div class="status">Could not load releases.</div>';
+  const rels = cv.releases || [];
+  if (!rels.length) return '';
+  const latest = rels[0];
+  const rest = rels.slice(1, 4);
+  const attrs = (a) => ' data-act="openItunesAlbum" data-id="' + esc(a.id) + '" data-title="' + esc(a.title) + '" data-artist="' + esc(a.artist) + '" data-cover="' + esc(a.cover) + '"';
+  const typeLabel = (a) => {
+    const t = albumReleaseType(a);
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  };
+  let html = '<div class="section" style="margin-top:24px"><div class="section-head"><h2>Releases</h2></div>';
+  html += '<button class="release-latest"' + attrs(latest) + '>' + artHTML(latest.cover, 'release-cover') +
+    '<div class="release-info"><div class="release-title">' + esc(latest.title) + '</div><div class="release-sub">' + esc(typeLabel(latest)) + ' · ' + esc(String(latest.releaseDate || '').slice(0, 4)) + '</div></div></button>';
+  if (rest.length) {
+    html += '<div class="hrow" style="margin-top:12px">';
+    rest.forEach((a) => {
+      html += '<button class="card"' + attrs(a) + '>' + artHTML(a.cover, 'art') +
+        '<div class="name">' + esc(a.title) + '</div><div class="sub">' + esc(String(a.releaseDate || '').slice(0, 4)) + '</div></button>';
+    });
+    html += '</div>';
+  }
+  html += '<div style="margin-top:14px"><button class="btn ghost" data-act="openDiscography">See discography</button></div>';
+  html += '</div>';
+  return html;
+}
+
+function renderReleasesPage(cv) {
+  const rels = cv.releases || [];
+  const groups = { album: [], single: [], ep: [], compilation: [] };
+  rels.forEach((a) => {
+    const t = albumReleaseType(a);
+    if (groups[t]) groups[t].push(a);
+    else groups.album.push(a);
+  });
+  const labels = { album: 'Albums', single: 'Singles', ep: 'EPs', compilation: 'Compilations' };
+  let html = '';
+  ['album', 'single', 'ep', 'compilation'].forEach((type) => {
+    const items = groups[type];
+    if (!items.length) return;
+    html += '<div class="section" style="margin-top:18px"><div class="section-head"><h2>' + labels[type] + '</h2></div>';
+    items.forEach((a) => {
+      html += '<button class="release-card" data-act="openItunesAlbum" data-id="' + esc(a.id) + '" data-title="' + esc(a.title) + '" data-artist="' + esc(a.artist) + '" data-cover="' + esc(a.cover) + '">' +
+        artHTML(a.cover, 'release-cover') +
+        '<div class="release-info"><div class="release-title">' + esc(a.title) + '</div><div class="release-sub">' + esc(String(a.releaseDate || '').slice(0, 4)) + '</div></div></button>';
+    });
+    html += '</div>';
+  });
+  if (!html) html = '<div class="status">No releases found.</div>';
+  return html;
+}
+
+function openDiscography() {
+  if (!currentView || !currentView.releases) return;
+  currentView = { type: 'releases', title: currentView.title, cover: currentView.cover, releases: currentView.releases };
+  renderView();
+}
+
+async function loadArtistReleases(artist, viewRef) {
+  const token = ++viewToken;
+  try {
+    const releases = await fetchItunesArtistAlbums(artist);
+    if (token !== viewToken || currentView !== viewRef) return;
+    currentView.releases = releases;
+    currentView.releasesLoading = false;
+    renderView();
+  } catch (err) {
+    if (token !== viewToken || currentView !== viewRef) return;
+    currentView.releasesError = (err && err.message) || String(err);
+    currentView.releasesLoading = false;
+    renderView();
+  }
 }
 
 function appleAlbumIdFromTracks(tracks) {
@@ -1476,30 +1660,53 @@ function renderView() {
     const isArtist = cv.groupType === 'artist';
     tracks = cv.tracks || [];
     kindEl.textContent = isArtist ? 'ARTIST' : 'ALBUM';
-    const art = cv.cover
-      ? artHTML(cv.cover, 'hero-art' + (isArtist ? ' round' : ''))
-      : '<div class="hero-art' + (isArtist ? ' round' : '') + ' grad">' + ic(isArtist ? 'music' : 'music') + '</div>';
     const meta = [cv.subtitle, tracks.length + (tracks.length === 1 ? ' song' : ' songs') + ' in these results'].filter(Boolean).join(' · ');
-    hero = '<div class="view-hero">' + art + '<div class="kind">' + (isArtist ? 'Artist' : 'Album') + '</div><h2>' + esc(cv.title) + '</h2><div class="meta">' + esc(meta) + '</div></div>';
+    if (isArtist) {
+      const bg = cv.cover ? ' style="background-image:url(' + esc(cv.cover) + ')"' : '';
+      hero = '<div class="artist-hero"' + bg + '><div class="artist-hero-overlay"><div class="kind">Artist</div><h2>' + esc(cv.title) + '</h2><div class="verified"><span class="ic sm" data-icon="check"></span>Verified</div><div class="meta">' + (tracks.length) + ' monthly listeners</div></div></div>';
+    } else {
+      const art = cv.cover
+        ? artHTML(cv.cover, 'hero-art')
+        : '<div class="hero-art grad">' + ic('music') + '</div>';
+      hero = '<div class="view-hero">' + art + '<div class="kind">Album</div><h2>' + esc(cv.title) + '</h2><div class="meta">' + esc(meta) + '</div></div>';
+    }
     label = (isArtist ? 'Artist: ' : 'Album: ') + cv.title;
+  } else if (cv.type === 'releases') {
+    kindEl.textContent = 'RELEASES';
+    hero = '<h2 style="font-size:24px;font-weight:800;margin:8px 0 16px">Releases</h2>';
+    tracks = [];
+    label = 'Releases';
   }
 
   const listId = registerList(tracks, label);
   cv._listId = listId;
 
-  if (!tracks.length) {
-    setHTML(body, hero + '<div class="status">' + (cv.type === 'playlist' ? 'This playlist is empty. Use the ⋯ menu on any song to add it.' : 'Nothing here yet.') + '</div>');
+  if (!tracks.length && cv.type !== 'releases') {
+    setHTML(body, hero + '<div class="status">' + (cv.type === 'playlist' ? 'This playlist is empty. Use the ⋯ menu on any song to add it.' : (cv.type === 'group' && cv.groupType === 'artist' ? '' : 'Nothing here yet.')) + '</div>' + (cv.type === 'group' && cv.groupType === 'artist' ? renderArtistReleases(cv) : ''));
+    if (cv.type === 'group' && cv.groupType === 'artist') body.scrollTop = 0;
     return;
   }
 
   let html = hero;
-  html += '<div class="view-actions">' +
-    '<button class="round-play" data-act="playView" data-shuffle="0" aria-label="Play">' + ic('play') + '</button>' +
-    '<button class="icon-btn" data-act="playView" data-shuffle="1" aria-label="Shuffle play">' + ic('shuffle') + '</button>' +
-    '</div>';
-  tracks.forEach((t, i) => {
-    html += trackRowHTML(t, i, listId, { number: i + 1 });
-  });
+  const isArtist = cv.type === 'group' && cv.groupType === 'artist';
+  if (tracks.length) {
+    if (isArtist) html += '<div class="section-head" style="margin-top:14px"><h2>Popular</h2></div>';
+    html += '<div class="view-actions">' +
+      '<button class="icon-btn" data-act="playView" data-shuffle="1" aria-label="Shuffle play" style="color:var(--accent)">' + ic('shuffle') + '</button>' +
+      '<button class="round-play" data-act="playView" data-shuffle="0" aria-label="Play">' + ic('play') + '</button>' +
+      '</div>';
+    const noArt = cv.type === 'album' || (cv.type === 'group' && cv.groupType !== 'artist');
+    tracks.forEach((t, i) => {
+      html += trackRowHTML(t, i, listId, { number: i + 1, art: !noArt, album: !noArt });
+    });
+  }
+
+  if (isArtist) html += renderArtistReleases(cv);
+
+  if (cv.type === 'releases') {
+    html += renderReleasesPage(cv);
+  }
+
   setHTML(body, html);
   body.scrollTop = 0;
 }
@@ -1850,6 +2057,10 @@ function openQueue() {
 
 /* ------------------------------------------------------------------ navigation */
 function switchTab(name) {
+  if (name === 'premium' || name === 'create') {
+    toast(name === 'premium' ? 'Premium is not available in this build.' : 'Create is not available in this build.');
+    return;
+  }
   activeTab = name;
   document.querySelectorAll('.tab').forEach((tab) => tab.classList.toggle('active', tab.dataset.tab === name));
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === 'screen-' + name));
@@ -1923,6 +2134,15 @@ function handleAction(act, el, e) {
       if (g) openArtistGroup(g);
       break;
     }
+    case 'openItunesAlbum': {
+      const g = { id: el.dataset.id, title: el.dataset.title, artist: el.dataset.artist, cover: el.dataset.cover, tracks: [] };
+      openAlbumGroup(g);
+      break;
+    }
+    case 'openDiscography': {
+      openDiscography();
+      break;
+    }
     case 'goSearch':
       switchTab('search');
       $('search-input').focus();
@@ -1984,9 +2204,18 @@ function handleAction(act, el, e) {
       break;
     case 'clearBridge':
       state.bridgeUrl = '';
+      state.bridgeEnabled = false;
       save('bridgeUrl');
+      save('bridgeEnabled');
       clearStreamCache();
       toast('Network bridge removed');
+      renderLibrary();
+      break;
+    case 'toggleBridge':
+      state.bridgeEnabled = !state.bridgeEnabled;
+      save('bridgeEnabled');
+      clearStreamCache();
+      toast(state.bridgeEnabled ? 'Network bridge on' : 'Network bridge off');
       renderLibrary();
       break;
     default:

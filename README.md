@@ -1,79 +1,103 @@
-# SpotiFin
+# 🎧 Spotify Web UI Clone
 
-A fast, Spotify-style music web app for iPhone. The music comes from 8spine modules that run in the browser.
+A fully responsive **Spotify Web Player UI clone** built using **HTML5 and CSS3**, designed to closely replicate the look and behavior of Spotify’s official web and mobile interfaces.
 
-## What is in this folder
+This project focuses on **UI accuracy, responsiveness, and modern UX patterns**, without using any JavaScript frameworks.
 
-- `index.html` – the app shell (HTML + CSS in one file)
-- `js/engine.js` – 8spine module engine: decodes `8SM1` files, loads modules, calls `searchTracks`, `getTrackStreamUrl`, `getAlbum`
-- `js/player.js` – queue, shuffle, repeat and audio control
-- `js/store.js` – local storage for likes, playlists, history, modules, stats and the bridge URL
-- `js/app.js` – screens and UI
-- `modules/ash-baby.8spine` – Ash Baby v3.8.4 (built in, default source; Apple Music search + Tidal audio)
-- `modules/youtube-music-direct.8spine` – YouTube Music Direct v5.3 (built in; needs the network bridge)
-- `worker/cors-bridge.js` – small network bridge for Cloudflare Workers (optional, read below)
-- `.github/workflows/deploy.yml` – GitHub Pages deploy on push to `main`
+---
 
-## Run locally
+## 🚀 Features Implemented
 
-Serve the folder with any static web server, for example:
+### 🖥 Desktop Experience
+- Sidebar navigation (Home, Search, Library)
+- Sticky top navigation bar
+- Playlist cards with hover-based play button
+- Interactive playback controls UI
+- Volume control and progress bar styling
 
-```sh
-python -m http.server 8080
-```
+### 📱 Mobile Experience (Responsive Design)
+- Sidebar automatically hidden on small screens
+- Spotify-style **bottom navigation bar**
+- Horizontal scrolling playlists
+- Compact **mini music player**
+- Touch-friendly UI with optimized spacing
 
-Then open `http://localhost:8080/`. Use HTTPS or `localhost`: the browser needs Web Crypto to decode `8SM1` modules.
+### 🎨 UI & UX Enhancements
+- Spotify-like dark theme
+- CSS-only animated play button on card hover
+- Smooth hover transitions and card elevation
+- Custom-styled range sliders (progress & volume)
+- Clean typography using Google Fonts (Montserrat)
 
-## Host on GitHub Pages
+---
 
-1. Push this folder to a GitHub repository (branch `main`).
-2. In the repository: Settings → Pages → Build and deployment → Source: GitHub Actions.
-3. The workflow deploys the site on each push to `main`.
+## 🛠 Tech Stack
 
-## Music sources
+- **HTML5** – Semantic layout structure  
+- **CSS3** – Styling and animations  
+- **Flexbox** – Layout management  
+- **Media Queries** – Mobile responsiveness  
+- **Font Awesome** – Icons  
 
-The app is an 8spine host. It loads modules and calls the standard 8spine methods
-(`searchTracks`, `getTrackStreamUrl`, `getAlbum`). Switch modules, or add more from a URL
-or a file, in **Library → Music source**.
+---
 
-### Best module is picked automatically
+## 📂 Project Structure
 
-- Each module has a score: how often it works, plus its audio labels (Hi-Res, Lossless, ...).
-- **Search**: the active module is tried first. If it fails or finds nothing, the next best
-  module is tried. The result list shows which module answered.
-- **Playback**: the module that gave the track is tried first. If it cannot make a stream,
-  SpotiFin searches the song on the other modules (best first), checks the title and artist
-  match, and plays the best match. Now Playing shows the module that made the stream.
-- Score counts are saved on the device (`moduleStats` in local storage).
+spotify-ui-clone/
+│
+├── assets/
+├── screenshots/
+│   ├── desktop.png
+│   └── mobile.png
+├── index.html
+├── style.css
+└── README.md
 
-### Search results
 
-Search results show three shelves built from the module answer: **Albums**, **Artists**
-and **Songs**. Tap an album to open it (tracks from `getAlbum`, or from the search results
-if the module has no album list). Tap an artist to see that artist's songs in the results.
+---
 
-### YouTube Music Direct module
+## 🔮 Planned JavaScript Enhancements (Future Scope)
 
-- Search and playback resolution call `music.youtube.com`. That API does not send CORS
-  headers, so the browser blocks direct calls from a GitHub Pages site.
-- Fix: deploy the network bridge in `worker/cors-bridge.js` and paste its URL in
-  **Library → Music source → Network bridge**. Without a bridge, the app searches with
-  Ash Baby instead.
+The following features can be added using JavaScript to make the project fully functional:
 
-Deploy the bridge (free, about 2 minutes):
+- 🎵 Real audio playback using `<audio>` API
+- ▶️ Play / Pause toggle functionality
+- ⏭ Track switching (Next / Previous)
+- 📊 Dynamic progress bar synchronization
+- 🔊 Volume control logic
+- 📁 Playlist data rendering using JavaScript objects
+- 🌐 Spotify API integration (optional)
+- ⚛️ Migration to React for component-based architecture
+- 📱 PWA support for offline access
 
-1. Go to <https://dash.cloudflare.com/> → Workers & Pages → Create → Worker.
-2. Replace the code with the content of `worker/cors-bridge.js`, then click Deploy.
-3. Copy the Worker URL (for example `https://spotifin-bridge.you.workers.dev`).
-4. Open SpotiFin → Library → Music source → Network bridge, paste the URL and tap Save.
+---
 
-The bridge only forwards requests to YouTube hosts (see `ALLOWED_HOSTS`). Any HTTPS
-server or serverless host can run the same logic.
+## 🎯 Learning Outcomes
 
-### Other modules
+- Understanding **real-world responsive UI behavior**
+- Implementing **mobile-first design principles**
+- Creating professional UI micro-interactions using pure CSS
+- Structuring scalable frontend projects
+- Gaining confidence in cloning production-grade interfaces
 
-The app can load any 8spine module. A module works in the browser only if its music API
-allows browser requests (CORS), or if its hosts are added to the bridge allowlist.
+---
 
-The Liver module was removed from the app: its music API (Octave) has shut down and
-returns HTTP 410.
+## 📸 Screenshots
+
+### 🖥 Desktop View
+![Desktop View](screenshots/desktop.png)
+
+### 📱 Mobile View
+![Mobile View](screenshots/mobile.png)
+
+
+---
+
+## 📄 License
+This project is created for **educational purposes only** and is not affiliated with Spotify.
+
+---
+
+## 🙌 Author
+**Taha Khan**  
+Computer Science Student | Frontend Developer
