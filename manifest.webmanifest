@@ -1,0 +1,14 @@
+{
+  "name": "SpotiFin",
+  "short_name": "SpotiFin",
+  "description": "A fast Spotify-style music player for iPhone that runs on 8spine modules.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    { "src": "./apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ]
+}
