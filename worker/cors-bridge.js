@@ -18,6 +18,7 @@ const ALLOWED_HOSTS = [
   'www.youtube.com',
   'youtubei.googleapis.com',
   'www.googleapis.com',
+  'open.spotify.com',
 ];
 // YouTube audio files (used by the module to check a stream before playback).
 const ALLOWED_SUFFIXES = ['.googlevideo.com'];

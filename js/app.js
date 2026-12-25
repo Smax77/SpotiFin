@@ -2308,14 +2308,41 @@ function openImportSpotifyPrompt() {
   }
 }
 
+async function fetchSpotifyEmbedHtml(id) {
+  const target = 'https://open.spotify.com/embed/playlist/' + encodeURIComponent(id);
+  const enc = encodeURIComponent(target);
+  const urls = [
+    'https://api.allorigins.win/raw?url=' + enc,
+    'https://proxy.corsfix.com/?' + target,
+  ];
+  const bridge = String(state.bridgeEnabled ? state.bridgeUrl : '').trim();
+  if (bridge) {
+    const b = bridge.replace(/\/+$/, '');
+    urls.push(/[?&]url=$/.test(b) || b.endsWith('=') ? b + enc : b + '/?url=' + enc);
+  }
+  let lastErr = null;
+  for (const u of urls) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetch(u);
+        if (!res.ok) { lastErr = new Error('HTTP ' + res.status); continue; }
+        const html = await res.text();
+        if (html.indexOf('__NEXT_DATA__') !== -1) return html;
+        lastErr = new Error('Could not read playlist data.');
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+  }
+  throw lastErr || new Error('Could not reach Spotify.');
+}
+
 async function importSpotifyPlaylist(url) {
   const id = parseSpotifyPlaylistId(url);
   if (!id) { toast('Invalid Spotify playlist link'); return null; }
   toast('Importing playlist…');
   try {
-    const res = await fetch('https://proxy.corsfix.com/?https://open.spotify.com/embed/playlist/' + encodeURIComponent(id));
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const html = await res.text();
+    const html = await fetchSpotifyEmbedHtml(id);
     const m = html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/);
     if (!m) throw new Error('Could not read playlist data.');
     const data = JSON.parse(m[1]);
