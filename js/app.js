@@ -2271,6 +2271,84 @@ function openNewPlaylistPrompt(trackToAdd) {
   };
 }
 
+function parseSpotifyPlaylistId(url) {
+  const s = String(url || '').trim();
+  const m = s.match(/playlist[\/:]([A-Za-z0-9]+)/i);
+  if (m) return m[1];
+  if (/^[A-Za-z0-9]{18,24}$/.test(s)) return s;
+  return null;
+}
+
+function openImportSpotifyPrompt() {
+  const html =
+    '<input id="spotify-url" class="prompt-input" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://open.spotify.com/playlist/…" autocomplete="off" enterkeyhint="done">' +
+    '<div class="prompt-actions"><button class="btn ghost" data-sheet-act="cancel">Cancel</button><button class="btn green" data-sheet-act="import">Import</button></div>';
+  openSheet('Import from Spotify', html);
+  const input = $('spotify-url');
+  setTimeout(() => input && input.focus(), 60);
+  const submit = async () => {
+    const url = input ? input.value.trim() : '';
+    if (!url) { toast('Paste a Spotify playlist link'); return; }
+    closeSheet();
+    await importSpotifyPlaylist(url);
+  };
+  $('sheet-body').onclick = (e) => {
+    const btn = e.target.closest('[data-sheet-act]');
+    if (!btn) return;
+    if (btn.dataset.sheetAct === 'import') submit();
+    else closeSheet();
+  };
+  if (input) {
+    input.onkeydown = (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submit();
+      }
+    };
+  }
+}
+
+async function importSpotifyPlaylist(url) {
+  const id = parseSpotifyPlaylistId(url);
+  if (!id) { toast('Invalid Spotify playlist link'); return null; }
+  toast('Importing playlist…');
+  try {
+    const res = await fetch('https://proxy.corsfix.com/?https://open.spotify.com/embed/playlist/' + encodeURIComponent(id));
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const html = await res.text();
+    const m = html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/);
+    if (!m) throw new Error('Could not read playlist data.');
+    const data = JSON.parse(m[1]);
+    const entity = data && data.props && data.props.pageProps && data.props.pageProps.state && data.props.pageProps.state.data && data.props.pageProps.state.data.entity;
+    if (!entity) throw new Error('Playlist not found.');
+    const name = entity.name || 'Imported playlist';
+    const cover = (entity.coverArt && Array.isArray(entity.coverArt.sources) && entity.coverArt.sources[0] && entity.coverArt.sources[0].url) || '';
+    const tracks = (entity.trackList || []).map((t) => ({
+      id: t.uri || ('spotify:' + (t.uid || '')),
+      title: t.title || 'Unknown title',
+      artist: String(t.subtitle || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim() || 'Unknown artist',
+      album: '',
+      albumId: '',
+      albumCover: cover,
+      duration: Math.round((Number(t.duration) || 0) / 1000),
+      explicit: Boolean(t.isExplicit),
+      audioQuality: '',
+      _m: '__none__',
+    }));
+    const pl = createPlaylist(name);
+    pl.tracks = tracks;
+    save('playlists');
+    toast('Imported ' + tracks.length + ' songs');
+    renderLibrary();
+    if (activeTab === 'home') renderHome();
+    openPlaylist(pl.id);
+    return pl;
+  } catch (err) {
+    toast('Import failed: ' + ((err && err.message) || err));
+    return null;
+  }
+}
+
 function openQueue() {
   const up = player.upNext;
   const cur = player.current;
@@ -2475,6 +2553,9 @@ function handleAction(act, el, e) {
       break;
     case 'newPlaylist':
       openNewPlaylistPrompt(null);
+      break;
+    case 'importSpotify':
+      openImportSpotifyPrompt();
       break;
     case 'selectModule':
       setActiveModule(el.dataset.id);
