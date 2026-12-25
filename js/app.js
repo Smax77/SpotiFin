@@ -17,7 +17,8 @@ const ICONS = {
   heart: 'M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z',
   'heart-fill': 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z',
   down: 'M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z',
-  back: 'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z',
+  back: 'M14.71 6.7a.996.996 0 0 0-1.41 0L8.71 11.3c-.39.39-.39 1.02 0 1.41l4.59 4.59a.996.996 0 1 0 1.41-1.41L10.83 12l3.88-3.89c.39-.39.39-1.02 0-1.41z',
+  'download-circle': 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm1-10v3.59l1.59-1.59L16 13l-4 4-4-4 1.41-1.41L11 13.59V10h2z',
   more: 'M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
   plus: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
   queue: 'M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z',
@@ -29,6 +30,15 @@ const ICONS = {
   addlist: 'M14 10H2v2h12v-2zm0-4H2v2h12V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zM2 16h8v-2H2v2z',
   upload: 'M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z',
   tune: 'M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z',
+  image: 'M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z',
+  devices: 'M4 6h18V4H4c-1.1 0-2 .9-2 2v11H0v3h14v-3H4V6zm19 2h-6c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h6c.55 0 1-.45 1-1V9c0-.55-.45-1-1-1zm-1 9h-4v-7h4v7z',
+  'plus-circle': 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11h-4v4h-2v-4H7v-2h4V7h2v4h4v2z',
+  download: 'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',
+  sort: 'M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z',
+  'plus-circle-o': 'M13 7h-2v4H7v2h4v4h2v-4h4v-2h-4V7zm-1-5C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z',
+  'swap-vert': 'M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3zM9 3L5 6.99h3V14h2V6.99h3L9 3z',
+  grid: 'M3 3h8v8H3V3zm2 2v4h4V5H5zm8-2h8v8h-8V3zm2 2v4h4V5h-4zM3 13h8v8H3v-8zm2 2v4h4v-4H5zm8-2h8v8h-8v-8zm2 2v4h4v-4h-4z',
+  settings: 'M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.48.48 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z',
 };
 
 function renderIcon(name) {
@@ -89,9 +99,24 @@ function fmtLong(sec) {
   return m + ' min';
 }
 
+function fmtDate(value) {
+  if (!value) return '';
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return String(value).slice(0, 10);
+  return d.getDate() + ' ' + d.toLocaleString('en-GB', { month: 'short' }) + ' ' + d.getFullYear();
+}
+
 function artHTML(url, cls) {
   if (url) return '<img class="' + cls + '" src="' + esc(url) + '" alt="" loading="lazy" decoding="async" onerror="this.style.visibility=\'hidden\'">';
   return '<div class="' + cls + ' ph">' + ic('music', 'sm') + '</div>';
+}
+
+// Artists get their own initial avatar, never an album or song cover.
+function artistAvatarHTML(name, cls) {
+  const label = String(name || '').trim() || '?';
+  const initial = label.charAt(0).toUpperCase();
+  const hue = hashHue('artist:' + label.toLowerCase());
+  return '<div class="' + cls + ' artist-avatar" style="background:linear-gradient(135deg,hsl(' + hue + ' 45% 44%),hsl(' + ((hue + 40) % 360) + ' 42% 22%))">' + esc(initial) + '</div>';
 }
 
 const GENRES = [
@@ -251,6 +276,7 @@ async function bootModules() {
   }
   updateSourcePill();
   renderLibrary();
+  renderSettings();
   if (activeTab === 'search') renderSearch();
 }
 
@@ -261,6 +287,7 @@ function setActiveModule(id) {
   clearStreamCache();
   updateSourcePill();
   renderLibrary();
+  renderSettings();
   renderHome();
   searchState.seq++;
   searchState.results = [];
@@ -283,6 +310,7 @@ async function removeModule(id) {
   }
   updateSourcePill();
   renderLibrary();
+  renderSettings();
   renderHome();
   renderNowPlaying();
   toast('Module removed');
@@ -308,11 +336,11 @@ function updateSourcePill() {
 function friendlyError(message) {
   const raw = String(message || 'Unknown error');
   if (/http 410|gone|shut\s*down/i.test(raw)) {
-    return { main: 'This music source is offline (HTTP 410).', sub: 'Pick or install another 8spine module in Library.', raw };
+    return { main: 'This music source is offline (HTTP 410).', sub: 'Pick or install another 8spine module in Settings.', raw };
   }
   if (/failed to fetch|networkerror|load failed|timed? ?out|cors/i.test(raw)) {
     if (!state.bridgeUrl) {
-      return { main: 'This music API blocks browser requests (CORS).', sub: 'Add a network bridge in Library → Music source, or pick another module.', raw };
+      return { main: 'This music API blocks browser requests (CORS).', sub: 'Add a network bridge in Settings → Network bridge, or pick another module.', raw };
     }
     return { main: 'The request did not pass.', sub: 'The module, its music API or your network bridge did not answer. Check the bridge URL and your connection.', raw };
   }
@@ -641,7 +669,6 @@ player.subscribe(() => {
     renderHome();
     if (activeTab === 'library') renderLibrary();
     if (currentView && currentView.type === 'recents') renderView();
-    if (!$('lyrics').classList.contains('hidden')) openLyrics();
   }
   if (cur && player.playing) {
     lastPlayingKey = key;
@@ -798,14 +825,32 @@ function renderHome() {
 
   let html = '';
 
-  // Quick tiles
-  html += '<div class="quick-grid">';
-  html += '<button class="quick-tile" data-act="openLiked"><span class="thumb tile-liked">' + ic('heart-fill') + '</span><span class="t">Liked Songs</span></button>';
-  if (recents.length) {
-    html += '<button class="quick-tile" data-act="openRecents"><span class="thumb tile-recent">' + ic('clock') + '</span><span class="t">Recently played</span></button>';
+  // Spotify-style quick tiles: playlists only, never single songs.
+  const tiles = [];
+  tiles.push({ act: 'openLiked', title: 'Liked Songs', cls: 'tile-liked grad', icon: 'heart-fill' });
+  playlists.slice(0, 3).forEach((pl) => {
+    const cover = (pl.tracks.find((t) => t.albumCover) || {}).albumCover || '';
+    const hue = hashHue(pl.id + pl.name);
+    tiles.push({ act: 'openPlaylist', id: pl.id, title: pl.name, cover, cls: 'grad', style: 'background:linear-gradient(135deg,hsl(' + hue + ' 55% 42%),hsl(' + ((hue + 40) % 360) + ' 60% 24%))' });
+  });
+  const fillers = [['Top Hits', 'top hits'], ['New Releases', 'new releases'], ['Chill Mix', 'chill'], ['Workout', 'workout'], ['Focus', 'focus'], ['Hip-Hop Hits', 'hip hop'], ['R&B Mix', 'r&b'], ['Late Night', 'late night']];
+  let fi = 0;
+  while (tiles.length < 8 && fi < fillers.length) {
+    const [title, q] = fillers[fi++];
+    const hue = (fi * 53 + 200) % 360;
+    tiles.push({ act: 'quickSearch', q, title, cls: 'grad', icon: 'music', style: 'background:linear-gradient(135deg,hsl(' + hue + ' 52% 40%),hsl(' + ((hue + 45) % 360) + ' 55% 22%))' });
   }
-  playlists.slice(0, 2).forEach((pl) => {
-    html += '<button class="quick-tile" data-act="openPlaylist" data-id="' + esc(pl.id) + '"><span class="thumb grad-mini">' + ic('music') + '</span><span class="t">' + esc(pl.name) + '</span></button>';
+  html += '<div class="quick-grid">';
+  tiles.slice(0, 8).forEach((t) => {
+    let attrs = '';
+    if (t.act === 'openPlaylist') attrs = ' data-act="openPlaylist" data-id="' + esc(t.id) + '"';
+    else if (t.act === 'playRecent') attrs = ' data-act="playRecent" data-idx="' + t.idx + '"';
+    else if (t.act === 'quickSearch') attrs = ' data-act="quickSearch" data-q="' + esc(t.q) + '"';
+    else attrs = ' data-act="' + t.act + '"';
+    const thumb = t.cover
+      ? '<span class="thumb"><img src="' + esc(t.cover) + '" alt="" loading="lazy" decoding="async"></span>'
+      : '<span class="thumb ' + (t.cls || 'grad') + '" style="' + (t.style || '') + '">' + ic(t.icon || 'music') + '</span>';
+    html += '<button class="quick-tile"' + attrs + '>' + thumb + '<span class="t">' + esc(t.title) + '</span></button>';
   });
   html += '</div>';
 
@@ -813,19 +858,14 @@ function renderHome() {
     html += '<div class="section"><div class="mod-card"><div class="mod-name">Find your first song</div><p class="hint">SpotiFin searches for music with 8spine modules. Open Search, type a song or an artist, and tap a result to play it.</p><div style="margin-top:12px"><button class="btn green small" data-act="goSearch">' + ic('search', 'sm') + ' Search music</button></div></div></div>';
   }
 
-  if (recents.length) {
-    html += '<div class="section"><div class="section-head"><h2>Jump back in</h2></div><div class="hrow">';
-    recents.slice(0, 10).forEach((t, i) => {
-      html += '<button class="card" data-act="playRecent" data-idx="' + i + '">' + artHTML(t.albumCover, 'art') + '<div class="name">' + esc(t.title) + '</div><div class="sub">' + esc(t.artist) + '</div></button>';
-    });
-    html += '</div></div>';
-  }
-
-  html += '<div class="section"><div class="section-head"><h2>Quick picks</h2><button data-act="goSearch">Search</button></div><div class="chips">';
-  GENRES.forEach(([label, query]) => {
-    html += '<button class="chip" data-act="quickSearch" data-q="' + esc(query) + '">' + esc(label) + '</button>';
+  // New and trending shelf.
+  html += '<div class="section"><div class="trend-label">New and trending in</div><h2 class="trend-title">Trap soul</h2><div class="hrow">';
+  const trending = [['Trap Soul', 'trap soul'], ['R&B', 'r&b'], ['Pop', 'pop hits'], ['Hip-Hop', 'hip hop'], ['Chill', 'chill'], ['Late Night', 'late night']];
+  trending.forEach(([label, q], i) => {
+    const hue = (i * 47 + 260) % 360;
+    html += '<button class="card genre-card" data-act="quickSearch" data-q="' + esc(q) + '"><div class="art" style="background:linear-gradient(135deg,hsl(' + hue + ' 55% 35%),hsl(' + ((hue + 40) % 360) + ' 60% 18%))">' + esc(label) + '</div><div class="name">' + esc(label) + '</div><div class="sub">Playlist</div></button>';
   });
-  html += '</div><p class="hint">Tap a genre to search with ' + esc(srcName) + '.</p></div>';
+  html += '</div></div>';
 
   if (playlists.length) {
     html += '<div class="section"><div class="section-head"><h2>Your playlists</h2></div><div class="hrow">';
@@ -893,10 +933,9 @@ function buildSearchGroups(tracks) {
     if (name && !/^unknown artist$/i.test(name)) {
       const k = 'a:' + normText(name);
       if (!artists.has(k)) {
-        artists.set(k, { key: k, id: t.artistId || null, name, cover: t.albumCover || '', tracks: [] });
+        artists.set(k, { key: k, id: t.artistId || null, name, cover: '', tracks: [] });
       }
       const g = artists.get(k);
-      if (!g.cover && t.albumCover) g.cover = t.albumCover;
       g.tracks.push(t);
     }
   }
@@ -1042,54 +1081,68 @@ function renderSearch() {
     setHTML(body, '<div class="status"><b>No results for “' + esc(searchState.query) + '”</b>' + (searchState.note ? esc(searchState.note) : 'Try a different spelling or name.') + '</div>');
     return;
   }
-  const albums = searchState.albums || [];
-  const artists = searchState.artists || [];
+  const groups = searchState.groups || { albums: new Map(), artists: new Map() };
   const listId = registerList(tracks, 'Search: ' + searchState.query);
   let html = '';
-  if (searchState.note) html += '<p class="hint" style="margin:8px 0 0">' + esc(searchState.note) + '</p>';
+  if (searchState.note) html += '<p class="hint" style="margin:6px 0 0">' + esc(searchState.note) + '</p>';
 
-  if (albums.length) {
-    html += '<div class="section" style="margin-top:14px"><div class="section-head"><h2>Albums</h2></div><div class="hrow">';
-    albums.forEach((a) => {
-      html += '<button class="card" data-act="openAlbumGroup" data-key="' + esc(a.key) + '">' + artHTML(a.cover, 'art') +
-        '<div class="name">' + esc(a.title) + '</div><div class="sub">' + esc(a.artist) + '</div></button>';
-    });
-    html += '</div></div>';
-  }
-
-  if (artists.length) {
-    html += '<div class="section" style="margin-top:14px"><div class="section-head"><h2>Artists</h2></div><div class="hrow">';
-    artists.forEach((a) => {
-      html += '<button class="card artist-card" data-act="openArtistGroup" data-key="' + esc(a.key) + '">' + artHTML(a.cover, 'art round') +
-        '<div class="name" style="text-align:center">' + esc(a.name) + '</div><div class="sub" style="text-align:center">Artist</div></button>';
-    });
-    html += '</div></div>';
-  }
-
-  html += '<div class="section" style="margin-top:14px"><div class="section-head"><h2>Songs</h2>' +
-    '<span class="hint" style="margin:0">' + esc(searchState.sourceName) + ' · ' + (searchState.total > tracks.length ? tracks.length + ' of ' + searchState.total : tracks.length) + '</span></div>';
+  // One flat list like the Spotify search photo: each album and artist row sits next to its songs.
+  const shownAlbums = new Set();
+  const shownArtists = new Set();
+  let artistRows = 0;
   tracks.forEach((t, i) => {
-    html += trackRowHTML(t, i, listId);
+    if (t.album && !/^unknown album$/i.test(t.album)) {
+      const ak = t.albumId ? 'id:' + t.albumId : 'n:' + normText(t.album) + '|' + normText(primaryArtist(t.artist));
+      const a = groups.albums.get(ak);
+      if (a && !shownAlbums.has(ak)) {
+        shownAlbums.add(ak);
+        html += '<div class="srow" data-act="openAlbumGroup" data-key="' + esc(a.key) + '" role="button" tabindex="0">' +
+          artHTML(a.cover, 'srow-art') +
+          '<div class="srow-info"><div class="srow-title">' + esc(a.title) + '</div>' +
+          '<div class="srow-sub"><span>Album · ' + esc(a.artist) + '</span></div></div>' +
+          '<div class="srow-side"><span class="srow-ic">' + ic('plus-circle-o') + '</span></div></div>';
+      }
+    }
+    html += searchSongRowHTML(t, i, listId);
+    if (artistRows < 3) {
+      const name = primaryArtist(t.artist);
+      if (name && !/^unknown artist$/i.test(name)) {
+        const ar = groups.artists.get('a:' + normText(name));
+        if (ar && !shownArtists.has(ar.key)) {
+          shownArtists.add(ar.key);
+          artistRows++;
+          html += '<div class="srow" data-act="openArtistGroup" data-key="' + esc(ar.key) + '" role="button" tabindex="0">' +
+            artistAvatarHTML(ar.name, 'srow-art round') +
+            '<div class="srow-info"><div class="srow-title">' + esc(ar.name) + '</div>' +
+            '<div class="srow-sub"><span>Artist</span></div></div>' +
+            '<div class="srow-side"><span class="srow-ic">' + ic('plus-circle-o') + '</span></div></div>';
+        }
+      }
+    }
   });
-  html += '</div>';
   setHTML(body, html);
 }
 
+function searchSongRowHTML(t, idx, listId) {
+  const key = trackKey(t);
+  const liked = isLiked(t);
+  const current = player.current && trackKey(player.current) === key;
+  return (
+    '<div class="srow' + (current ? ' current' : '') + '" data-act="play" data-list="' + listId + '" data-idx="' + idx + '" role="button" tabindex="0">' +
+    artHTML(t.albumCover, 'srow-art') +
+    '<div class="srow-info"><div class="srow-title">' + esc(t.title) + '</div>' +
+    '<div class="srow-sub">' + (t.explicit ? '<span class="badge">E</span>' : '') + '<span>Song · ' + esc(t.artist || '') + '</span></div></div>' +
+    '<div class="srow-side">' +
+    '<button class="srow-ic" data-act="more" data-key="' + esc(key) + '" aria-label="More options">' + ic('more') + '</button>' +
+    (liked
+      ? '<button class="save-check" data-act="like" data-key="' + esc(key) + '" aria-label="Liked">' + ic('check', 'sm') + '</button>'
+      : '<button class="srow-ic" data-act="like" data-key="' + esc(key) + '" aria-label="Save to Liked Songs">' + ic('plus-circle-o') + '</button>') +
+    '</div></div>'
+  );
+}
+
 function renderSearchBrowseInto(body) {
-  let html = '';
-  if (state.searches.length) {
-    html += '<div class="section" style="margin-top:8px"><div class="section-head"><h2>Recent searches</h2></div><div class="chips">';
-    state.searches.forEach((s) => {
-      html += '<button class="chip" data-act="quickSearch" data-q="' + esc(s) + '">' + esc(s) + '</button>';
-    });
-    html += '</div></div>';
-  }
-  html += '<div class="section" style="margin-top:' + (state.searches.length ? '20' : '8') + 'px"><div class="section-head"><h2>Browse all</h2></div><div class="genre-grid">';
-  GENRES.forEach(([label, query]) => {
-    html += '<button class="genre-tile" data-act="quickSearch" data-q="' + esc(query) + '"><span>' + esc(label) + '</span><span class="decoy">' + ic('music') + '</span></button>';
-  });
-  html += '</div></div>';
-  setHTML(body, html);
+  setHTML(body, '<div class="search-empty"><b>Play what you love</b><span>Search for artists, songs, playlists, podcasts or audiobooks.</span></div>');
 }
 
 function goSearch(query) {
@@ -1107,15 +1160,16 @@ function trackRowHTML(t, idx, listId, opts = {}) {
   const num = opts.number != null ? '<span class="num">' + opts.number + '</span>' : '';
   const showArt = opts.art !== false;
   const showAlbum = opts.album !== false;
-  const sub = showAlbum && t.album ? esc(t.artist) + ' · ' + esc(t.album) : esc(t.artist);
+  const subText = opts.sub != null ? opts.sub : (showAlbum && t.album ? t.artist + ' · ' + t.album : t.artist);
+  const sub = (t.explicit ? '<span class="badge">E</span>' : '') + '<span>' + esc(subText) + '</span>';
   return (
     '<div class="track-row' + (current ? ' current' : '') + '" data-act="play" data-list="' + listId + '" data-idx="' + idx + '" role="button" tabindex="0">' +
     num +
     (showArt ? artHTML(t.albumCover, 'track-art') : '') +
-    '<div class="track-info"><div class="track-title">' + esc(t.title) + (t.explicit ? '<span class="badge">E</span>' : '') + '</div>' +
+    '<div class="track-info"><div class="track-title">' + esc(t.title) + '</div>' +
     '<div class="track-sub">' + sub + '</div></div>' +
     '<div class="track-side">' +
-    '<button class="icon-btn' + (liked ? ' liked' : '') + '" data-act="like" data-key="' + esc(key) + '" aria-label="Like"><span class="ic sm" data-icon="' + (liked ? 'heart-fill' : 'heart') + '"></span></button>' +
+    '<button class="save-check' + (liked ? ' liked' : '') + '" data-act="like" data-key="' + esc(key) + '" aria-label="Like"><span class="ic sm" data-icon="check"></span></button>' +
     '<button class="icon-btn" data-act="more" data-key="' + esc(key) + '" aria-label="More options"><span class="ic sm" data-icon="more"></span></button>' +
     '</div></div>'
   );
@@ -1129,12 +1183,12 @@ function renderLibrary() {
   const likedCount = likedTracks().length;
   html += '<div class="lib-tile" data-act="openLiked" role="button" tabindex="0">' +
     '<div class="art grad">' + ic('heart-fill') + '</div>' +
-    '<div><div class="name">Liked Songs</div><div class="sub">' + likedCount + (likedCount === 1 ? ' song' : ' songs') + '</div></div></div>';
+    '<div><div class="name">Liked Songs</div><div class="sub">Playlist · ' + likedCount + (likedCount === 1 ? ' song' : ' songs') + '</div></div></div>';
 
   if (state.recents.length) {
     html += '<div class="lib-tile" data-act="openRecents" role="button" tabindex="0">' +
       '<div class="art recent">' + ic('clock') + '</div>' +
-      '<div><div class="name">Recently played</div><div class="sub">' + state.recents.length + (state.recents.length === 1 ? ' song' : ' songs') + '</div></div></div>';
+      '<div><div class="name">Recently played</div><div class="sub">Playlist · ' + state.recents.length + (state.recents.length === 1 ? ' song' : ' songs') + '</div></div></div>';
   }
 
   state.playlists.forEach((pl) => {
@@ -1143,11 +1197,15 @@ function renderLibrary() {
       '<div><div class="name">' + esc(pl.name) + '</div><div class="sub">Playlist · ' + pl.tracks.length + (pl.tracks.length === 1 ? ' song' : ' songs') + '</div></div></div>';
   });
 
-  html += '<div class="section"><div class="section-head"><h2>Playlists</h2><button data-act="newPlaylist">+ New</button></div>' +
-    '<button class="btn ghost small" data-act="newPlaylist">' + ic('plus', 'sm') + ' Create playlist</button></div>';
+  setHTML(body, html);
+}
 
-  // Music source manager
-  html += '<div class="section"><div class="section-head"><h2>Music source</h2></div>' +
+/* ------------------------------------------------------------------ settings */
+function renderSettings() {
+  const body = $('settings-body');
+  if (!body) return;
+  let html = '';
+  html += '<div class="section" style="margin-top:0"><div class="section-head"><h2>Music source</h2></div>' +
     '<p class="hint" style="margin:-4px 0 10px">SpotiFin tries the active module first. If it fails, the best other module is used for search and playback.</p>';
   if (bootError) html += '<div class="mod-err">' + esc(bootError) + '</div>';
 
@@ -1240,7 +1298,7 @@ function saveBridge() {
   const value = ((input && input.value) || '').trim();
   if (value && !/^https?:\/\//i.test(value)) {
     moduleAddError = 'The bridge URL must start with https://';
-    renderLibrary();
+    renderSettings();
     return;
   }
   state.bridgeUrl = value;
@@ -1249,7 +1307,7 @@ function saveBridge() {
   save('bridgeEnabled');
   clearStreamCache();
   toast(value ? 'Network bridge saved' : 'Network bridge removed');
-  renderLibrary();
+  renderSettings();
 }
 
 async function addModuleFromUrl() {
@@ -1273,11 +1331,11 @@ async function addModuleFromUrl() {
     moduleAddError = '';
     toast('Added ' + entry.info.name);
     updateSourcePill();
-    renderLibrary();
+    renderSettings();
     renderHome();
   } catch (err) {
     moduleAddError = 'Could not add this module: ' + ((err && err.message) || err);
-    renderLibrary();
+    renderSettings();
   }
 }
 
@@ -1292,17 +1350,18 @@ async function addModuleFromFile(file) {
     clearStreamCache();
     toast('Added ' + entry.info.name);
     updateSourcePill();
-    renderLibrary();
+    renderSettings();
     renderHome();
   } catch (err) {
     moduleAddError = 'Could not add this module: ' + ((err && err.message) || err);
-    renderLibrary();
+    renderSettings();
   }
 }
 
 /* ------------------------------------------------------------------ detail view */
 let currentView = null;
 let viewToken = 0;
+let viewStack = [];
 
 function showOverlay(el) {
   el.classList.remove('hidden');
@@ -1319,6 +1378,14 @@ function hideOverlay(el) {
   setTimeout(() => {
     if (el.classList.contains('enter')) el.classList.add('hidden');
   }, 300);
+}
+
+// Save the current detail view so the Back arrow can return to it.
+function rememberView() {
+  const el = $('view');
+  if (!currentView || !el || el.classList.contains('hidden') || el.classList.contains('enter')) return;
+  viewStack.push({ view: currentView, scrollTop: $('view-body').scrollTop || 0 });
+  if (viewStack.length > 20) viewStack.shift();
 }
 
 function openView(type) {
@@ -1354,6 +1421,7 @@ function openGroupView(groupType, data) {
     title: data.title || data.name || '',
     subtitle: data.subtitle || data.artist || '',
     cover: data.cover || '',
+    releaseDate: data.releaseDate || '',
     tracks: data.tracks || [],
   };
   showOverlay($('view'));
@@ -1371,35 +1439,93 @@ function openArtistGroup(group) {
     releases: null,
     releasesLoading: true,
     releasesError: null,
+    releaseFilter: 'all',
+    following: false,
   };
   showOverlay($('view'));
   renderView();
   loadArtistReleases(group.name, currentView);
 }
 
+// Merge album editions that are the same release (Deluxe, Explicit, Remaster, copies from other stores).
+function albumEditionBase(title) {
+  return String(title || '')
+    .toLowerCase()
+    .replace(/\s*[\(\[][^\)\]]*(deluxe|explicit|clean|remaster|edition|version|expanded|anniversary|bonus|international|special|complete|original|alternate|collector|director|video|remix|instrumental|acoustic|live)[^\)\]]*[\)\]]/g, ' ')
+    .replace(/\s*[-–—]\s*(single|ep)$/i, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function albumEditionKey(title) {
+  const m = String(title || '').match(/[-–—]\s*(single|ep)$/i);
+  return albumEditionBase(title) + '|' + (m ? m[1].toLowerCase() : '');
+}
+
+function albumPlainName(title) {
+  return String(title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
 async function fetchItunesArtistAlbums(artist) {
-  const q = encodeURIComponent(String(artist || ''));
-  const res = await fetch('https://itunes.apple.com/search?term=' + q + '&entity=album&limit=50');
-  if (!res.ok) throw new Error('iTunes search failed');
-  const data = await res.json();
-  let list = (data.results || [])
-    .filter((r) => r.wrapperType === 'collection')
-    .map((r) => ({
-      id: String(r.collectionId),
-      title: r.collectionName || 'Unknown',
-      artist: r.artistName || artist,
-      cover: String(r.artworkUrl100 || '').replace('100x100', '600x600'),
-      releaseDate: r.releaseDate || '',
-      trackCount: Number(r.trackCount || 0),
-    }));
-  const exact = list.filter((a) => String(a.artist).toLowerCase() === String(artist).toLowerCase());
+  const name = String(artist || '').trim();
+  const mapAlbum = (r) => ({
+    id: String(r.collectionId),
+    title: r.collectionName || 'Unknown',
+    artist: r.artistName || name,
+    cover: String(r.artworkUrl100 || '').replace('100x100', '600x600'),
+    releaseDate: r.releaseDate || '',
+    trackCount: Number(r.trackCount || 0),
+  });
+  let list = [];
+  // Find the artist ID first so the lookup returns every album, including older releases.
+  try {
+    const res = await fetch('https://itunes.apple.com/search?term=' + encodeURIComponent(name) + '&entity=musicArtist&limit=10');
+    if (res.ok) {
+      const data = await res.json();
+      const artists = (data.results || []).filter((r) => r.wrapperType === 'artist');
+      const pick = artists.find((r) => String(r.artistName || '').toLowerCase() === name.toLowerCase()) || artists[0];
+      if (pick && pick.artistId) {
+        const look = await fetch('https://itunes.apple.com/lookup?id=' + encodeURIComponent(pick.artistId) + '&entity=album&limit=200');
+        if (look.ok) {
+          const ld = await look.json();
+          list = (ld.results || []).filter((r) => r.wrapperType === 'collection').map(mapAlbum);
+        }
+      }
+    }
+  } catch (e) {
+    // Fall back to the album search below.
+  }
+  if (!list.length) {
+    const res = await fetch('https://itunes.apple.com/search?term=' + encodeURIComponent(name) + '&entity=album&limit=200');
+    if (!res.ok) throw new Error('iTunes search failed');
+    const data = await res.json();
+    list = (data.results || []).filter((r) => r.wrapperType === 'collection').map(mapAlbum);
+  }
+  const exact = list.filter((a) => String(a.artist).toLowerCase() === name.toLowerCase());
   if (exact.length) list = exact;
-  const seen = new Set();
+  const seenIds = new Set();
   list = list.filter((a) => {
-    if (seen.has(a.id)) return false;
-    seen.add(a.id);
+    if (seenIds.has(a.id)) return false;
+    seenIds.add(a.id);
     return true;
   });
+  // Keep one entry per release: prefer the standard title, then the fullest track list.
+  const byEdition = new Map();
+  for (const a of list) {
+    const key = albumEditionKey(a.title) || 'id:' + a.id;
+    const prev = byEdition.get(key);
+    if (!prev) {
+      byEdition.set(key, a);
+      continue;
+    }
+    const aPlain = albumPlainName(a.title) === albumEditionBase(a.title);
+    const pPlain = albumPlainName(prev.title) === albumEditionBase(prev.title);
+    const better = (aPlain && !pPlain) ||
+      (aPlain === pPlain && (a.trackCount > prev.trackCount ||
+        (a.trackCount === prev.trackCount && new Date(a.releaseDate || 0) < new Date(prev.releaseDate || 0))));
+    if (better) byEdition.set(key, a);
+  }
+  list = Array.from(byEdition.values());
   list.sort((a, b) => new Date(b.releaseDate || 0) - new Date(a.releaseDate || 0));
   return list;
 }
@@ -1412,36 +1538,47 @@ function albumReleaseType(album) {
   return 'album';
 }
 
+function releaseAttrs(a) {
+  return ' data-act="openItunesAlbum" data-id="' + esc(a.id) + '" data-title="' + esc(a.title) + '" data-artist="' + esc(a.artist) + '" data-cover="' + esc(a.cover) + '"';
+}
+
+function releaseTypeLabel(a) {
+  const t = albumReleaseType(a);
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 function renderArtistReleases(cv) {
   if (cv.releasesLoading) return '<div class="status"><div class="spinner"></div>Loading releases…</div>';
   if (cv.releasesError) return '<div class="status">Could not load releases.</div>';
   const rels = cv.releases || [];
   if (!rels.length) return '';
-  const latest = rels[0];
-  const rest = rels.slice(1, 4);
-  const attrs = (a) => ' data-act="openItunesAlbum" data-id="' + esc(a.id) + '" data-title="' + esc(a.title) + '" data-artist="' + esc(a.artist) + '" data-cover="' + esc(a.cover) + '"';
-  const typeLabel = (a) => {
-    const t = albumReleaseType(a);
-    return t.charAt(0).toUpperCase() + t.slice(1);
-  };
-  let html = '<div class="section" style="margin-top:24px"><div class="section-head"><h2>Releases</h2></div>';
-  html += '<button class="release-latest"' + attrs(latest) + '>' + artHTML(latest.cover, 'release-cover') +
-    '<div class="release-info"><div class="release-title">' + esc(latest.title) + '</div><div class="release-sub">' + esc(typeLabel(latest)) + ' · ' + esc(String(latest.releaseDate || '').slice(0, 4)) + '</div></div></button>';
-  if (rest.length) {
-    html += '<div class="hrow" style="margin-top:12px">';
-    rest.forEach((a) => {
-      html += '<button class="card"' + attrs(a) + '>' + artHTML(a.cover, 'art') +
-        '<div class="name">' + esc(a.title) + '</div><div class="sub">' + esc(String(a.releaseDate || '').slice(0, 4)) + '</div></button>';
-    });
-    html += '</div>';
-  }
-  html += '<div style="margin-top:14px"><button class="btn ghost" data-act="openDiscography">See discography</button></div>';
+  const filter = cv.releaseFilter || 'all';
+  const filtered = filter === 'all' ? rels : rels.filter((a) => albumReleaseType(a) === filter);
+  let html = '<div class="section" style="margin-top:24px"><div class="section-head"><h2>Popular releases</h2><button data-act="openDiscography">Show all</button></div>';
+  html += '<div class="releases-filters" style="margin:0;padding:8px 0 10px">';
+  [['all', 'All'], ['album', 'Albums'], ['single', 'Singles'], ['ep', 'EPs'], ['compilation', 'Compilations']].forEach(([key, label]) => {
+    html += '<button class="filter-pill' + (filter === key ? ' active' : '') + '" data-act="filterReleases" data-filter="' + key + '">' + label + '</button>';
+  });
+  html += '</div>';
+  const items = filtered.slice(0, 4);
+  items.forEach((a, i) => {
+    html += '<button class="release-card"' + releaseAttrs(a) + '>' +
+      artHTML(a.cover, 'release-cover') +
+      '<div class="release-info">' +
+      (i === 0 && filter === 'all' ? '<div class="latest-label">Latest release</div>' : '') +
+      '<div class="release-title">' + esc(a.title) + '</div>' +
+      '<div class="release-sub">' + esc(releaseTypeLabel(a)) + ' • ' + esc(String(a.releaseDate || '').slice(0, 4)) + '</div>' +
+      '</div></button>';
+  });
+  if (!items.length) html += '<div class="status">No releases in this filter.</div>';
+  html += '<div class="see-discography-wrap"><button class="see-discography" data-act="openDiscography">See discography</button></div>';
   html += '</div>';
   return html;
 }
 
 function renderReleasesPage(cv) {
   const rels = cv.releases || [];
+  const filter = cv.releaseFilter || 'all';
   const groups = { album: [], single: [], ep: [], compilation: [] };
   rels.forEach((a) => {
     const t = albumReleaseType(a);
@@ -1449,25 +1586,31 @@ function renderReleasesPage(cv) {
     else groups.album.push(a);
   });
   const labels = { album: 'Albums', single: 'Singles', ep: 'EPs', compilation: 'Compilations' };
-  let html = '';
+  let html = '<div class="releases-filters">';
+  [['all', 'All'], ['album', 'Albums'], ['single', 'Singles'], ['ep', 'EPs'], ['compilation', 'Compilations']].forEach(([key, label]) => {
+    html += '<button class="filter-pill' + (filter === key ? ' active' : '') + '" data-act="filterReleases" data-filter="' + key + '">' + label + '</button>';
+  });
+  html += '<button class="filter-pill"><span class="ic sm" data-icon="sort"></span> Sort</button></div>';
   ['album', 'single', 'ep', 'compilation'].forEach((type) => {
+    if (filter !== 'all' && filter !== type) return;
     const items = groups[type];
     if (!items.length) return;
     html += '<div class="section" style="margin-top:18px"><div class="section-head"><h2>' + labels[type] + '</h2></div>';
     items.forEach((a) => {
-      html += '<button class="release-card" data-act="openItunesAlbum" data-id="' + esc(a.id) + '" data-title="' + esc(a.title) + '" data-artist="' + esc(a.artist) + '" data-cover="' + esc(a.cover) + '">' +
+      html += '<button class="release-card"' + releaseAttrs(a) + '>' +
         artHTML(a.cover, 'release-cover') +
-        '<div class="release-info"><div class="release-title">' + esc(a.title) + '</div><div class="release-sub">' + esc(String(a.releaseDate || '').slice(0, 4)) + '</div></div></button>';
+        '<div class="release-info"><div class="release-title">' + esc(a.title) + '</div><div class="release-sub">' + esc(releaseTypeLabel(a)) + ' • ' + esc(String(a.releaseDate || '').slice(0, 4)) + '</div></div></button>';
     });
     html += '</div>';
   });
-  if (!html) html = '<div class="status">No releases found.</div>';
+  if (!html.includes('release-card')) html += '<div class="status">No releases found.</div>';
   return html;
 }
 
 function openDiscography() {
   if (!currentView || !currentView.releases) return;
-  currentView = { type: 'releases', title: currentView.title, cover: currentView.cover, releases: currentView.releases };
+  rememberView();
+  currentView = { type: 'releases', title: currentView.title, cover: currentView.cover, releases: currentView.releases, releaseFilter: 'all' };
   renderView();
 }
 
@@ -1539,6 +1682,7 @@ async function openAlbumGroup(group) {
     openAlbum(parsedId, moduleId, group);
     return;
   }
+  rememberView();
   // Full album from iTunes (works for Apple Music / Ash Baby tracks).
   if (parsedId || (group.title && group.artist)) {
       currentView = { type: 'album', loading: true, moduleId };
@@ -1557,6 +1701,7 @@ async function openAlbumGroup(group) {
         title: (album && album.collectionName) || group.title,
         artist: (album && album.artistName) || group.artist,
         cover: (album && album.artworkUrl100) ? String(album.artworkUrl100).replace('100x100', '600x600') : group.cover,
+        releaseDate: (album && album.releaseDate) || '',
         tracks: cleaned,
       });
       return;
@@ -1570,6 +1715,7 @@ async function openAlbumGroup(group) {
 
 async function openAlbum(albumId, moduleId, fallbackGroup) {
   const mid = moduleId || state.activeModuleId;
+  rememberView();
   const token = ++viewToken;
   const useFallback = () => {
     if (fallbackGroup && fallbackGroup.tracks && fallbackGroup.tracks.length) {
@@ -1609,20 +1755,105 @@ async function openAlbum(albumId, moduleId, fallbackGroup) {
   }
 }
 
+function albumActionsHTML(cover) {
+  const thumb = cover
+    ? '<span class="album-stack"><span class="album-stack-back"></span><img class="album-stack-front" src="' + esc(cover) + '" alt=""></span>'
+    : '<span class="album-stack"><span class="album-stack-back"></span><span class="album-stack-front ph">' + ic('music', 'sm') + '</span></span>';
+  return '<div class="album-actions"><div class="album-actions-left">' +
+    '<button class="album-stack-btn" data-act="albumAdd" aria-label="Add to library">' + thumb + '</button>' +
+    '<button class="icon-btn" data-act="albumAdd" aria-label="Add"><span class="ic" data-icon="plus-circle"></span></button>' +
+    '<button class="icon-btn" data-act="albumDownload" aria-label="Download"><span class="ic" data-icon="download-circle"></span></button>' +
+    '<button class="icon-btn" data-act="albumMore" aria-label="More"><span class="ic" data-icon="more"></span></button>' +
+    '</div><div class="album-actions-right">' +
+    '<button class="icon-btn shuffle-btn" data-act="playView" data-shuffle="1" aria-label="Shuffle">' + ic('shuffle') + '</button>' +
+    '<button class="round-play" data-act="playView" data-shuffle="0" aria-label="Play">' + ic('play') + '</button>' +
+    '</div></div>';
+}
+
+function albumCountText(tracks) {
+  const list = tracks || [];
+  if (!list.length) return '';
+  const total = list.reduce((s, t) => s + (Number(t.duration) || 0), 0);
+  const label = list.length + (list.length === 1 ? ' song' : ' songs');
+  if (!total) return label;
+  const mins = Math.round(total / 60);
+  const dur = mins >= 60 ? Math.floor(mins / 60) + ' hr ' + (mins % 60) + 'min' : mins + 'min';
+  return label + ' • ' + dur;
+}
+
+function renderMoreBy(cv) {
+  const artist = cv.moreByArtist || '';
+  const list = cv.moreBy || [];
+  if (!artist || !list.length) return '';
+  let html = '<div class="section album-moreby"><div class="section-head"><h2>More by ' + esc(artist) + '</h2>' +
+    '<button data-act="openDiscography">Show all</button></div><div class="hrow">';
+  list.forEach((a) => {
+    html += '<button class="card" data-act="openItunesAlbum" data-id="' + esc(a.id) + '" data-title="' + esc(a.title) + '" data-artist="' + esc(a.artist) + '" data-cover="' + esc(a.cover) + '">' +
+      artHTML(a.cover, 'art') + '<div class="name">' + esc(a.title) + '</div></button>';
+  });
+  return html + '</div></div>';
+}
+
+async function maybeLoadMoreBy(cv, artist) {
+  if (!artist) return;
+  cv.moreByArtist = artist;
+  if (cv.moreBy || cv.moreByLoading) return;
+  cv.moreByLoading = true;
+  try {
+    const albums = await fetchItunesArtistAlbums(artist);
+    const base = albumEditionBase(cv.headerTitle || cv.title || '');
+    cv.releases = albums;
+    cv.moreBy = albums.filter((a) => albumEditionBase(a.title) !== base).slice(0, 12);
+  } catch (e) {
+    cv.moreBy = [];
+  }
+  cv.moreByLoading = false;
+  if (currentView === cv) {
+    const body = $('view-body');
+    const top = body.scrollTop;
+    renderView();
+    body.scrollTop = top;
+    updateViewHeader();
+  }
+}
+
+function updateViewHeader() {
+  const view = $('view');
+  if (!view) return;
+  if (!currentView) {
+    view.classList.remove('scrolled');
+    return;
+  }
+  const isAlbum = currentView.type === 'album' || (currentView.type === 'group' && currentView.groupType === 'album');
+  if (!isAlbum || currentView.loading || currentView.error) {
+    view.classList.remove('scrolled');
+    return;
+  }
+  view.classList.toggle('scrolled', ($('view-body').scrollTop || 0) > 250);
+}
+
 function renderView() {
   const view = $('view');
   const body = $('view-body');
   const kindEl = $('view-kind');
   const cv = currentView;
   if (!cv) return;
+  const viewType = cv.type === 'group' ? cv.groupType : cv.type;
+  view.dataset.view = viewType;
 
   if (cv.loading) {
     kindEl.textContent = 'ALBUM';
+    $('view-title').textContent = '';
+    view.classList.remove('scrolled');
+    view.classList.add('no-art');
+    view.style.removeProperty('--view-art');
     setHTML(body, '<div class="status"><div class="spinner"></div>Loading album…</div>');
     return;
   }
   if (cv.error) {
     kindEl.textContent = 'ALBUM';
+    $('view-title').textContent = '';
+    view.classList.remove('scrolled');
     setHTML(body, '<div class="status"><b>Could not open this album</b>' + esc(cv.error) + '</div>');
     return;
   }
@@ -1630,90 +1861,168 @@ function renderView() {
   let hero = '';
   let tracks = [];
   let label = '';
-  let extraAction = '';
+  let backdrop = '';
 
   if (cv.type === 'liked') {
     tracks = likedTracks();
     kindEl.textContent = 'PLAYLIST';
-    hero = '<div class="view-hero"><div class="hero-art grad">' + ic('heart-fill') + '</div><div class="kind">Playlist</div><h2>Liked Songs</h2><div class="meta">' + tracks.length + (tracks.length === 1 ? ' song' : ' songs') + '</div></div>';
+    hero = '<div class="view-hero"><div class="hero-art grad">' + ic('heart-fill') + '</div><h2>Liked Songs</h2><div class="meta">' + tracks.length + (tracks.length === 1 ? ' song' : ' songs') + '</div></div>';
     label = 'Liked Songs';
   } else if (cv.type === 'recents') {
     tracks = state.recents;
     kindEl.textContent = 'PLAYLIST';
-    hero = '<div class="view-hero"><div class="hero-art grad" style="background:linear-gradient(135deg,#1d6f4a,#2fd17c)">' + ic('clock') + '</div><div class="kind">Playlist</div><h2>Recently played</h2><div class="meta">' + tracks.length + (tracks.length === 1 ? ' song' : ' songs') + '</div></div>';
+    hero = '<div class="view-hero"><div class="hero-art grad" style="background:linear-gradient(135deg,#1d6f4a,#2fd17c)">' + ic('clock') + '</div><h2>Recently played</h2><div class="meta">' + tracks.length + (tracks.length === 1 ? ' song' : ' songs') + '</div></div>';
     label = 'Recently played';
   } else if (cv.type === 'playlist') {
     const pl = cv.playlist;
     tracks = pl.tracks;
     kindEl.textContent = 'PLAYLIST';
-    hero = '<div class="view-hero">' + playlistArt(pl, 'hero-art') + '<div class="kind">Playlist</div><h2>' + esc(pl.name) + '</h2><div class="meta">' + tracks.length + (tracks.length === 1 ? ' song' : ' songs') + '</div></div>';
+    const first = pl.tracks.find((t) => t.albumCover);
+    backdrop = first ? first.albumCover : '';
+    hero = '<div class="view-hero">' + playlistArt(pl, 'hero-art') + '<h2>' + esc(pl.name) + '</h2><div class="meta">Playlist • ' + tracks.length + (tracks.length === 1 ? ' song' : ' songs') + '</div></div>';
     label = pl.name;
   } else if (cv.type === 'album') {
     const a = cv.album || {};
     tracks = cv.tracks || [];
     kindEl.textContent = 'ALBUM';
     const cover = a.albumCover || a.cover || '';
-    const meta = ['Album', a.artist, a.releaseDate ? String(a.releaseDate).slice(0, 4) : '', tracks.length + (tracks.length === 1 ? ' song' : ' songs')].filter(Boolean).join(' · ');
-    hero = '<div class="view-hero">' + artHTML(cover, 'hero-art') + '<div class="kind">Album</div><h2>' + esc(a.title || 'Album') + '</h2><div class="meta">' + esc(meta) + '</div></div>';
-    label = 'Album: ' + (a.title || '');
+    const albumTitle = a.title || a.collectionName || 'Album';
+    const albumArtist = a.artist || a.artistName || '';
+    backdrop = cover;
+    const dateStr = fmtDate(a.releaseDate);
+    cv.title = albumTitle;
+    cv.cover = cover;
+    cv.headerTitle = albumTitle;
+    cv.moreByArtist = albumArtist;
+    hero = '<div class="album-hero">' +
+      '<div class="album-art-wrap">' + artHTML(cover, 'hero-art') + '</div>' +
+      '<h2 class="album-title">' + esc(albumTitle) + '</h2>' +
+      '<div class="album-artist-row">' + (albumArtist ? artistAvatarHTML(albumArtist, 'album-artist-img') : '') + '<span>' + esc(albumArtist) + '</span></div>' +
+      '<div class="album-meta">' + esc(['Album', dateStr].filter(Boolean).join(' • ')) + '</div>' +
+      albumActionsHTML(cover) + '</div>';
+    label = 'Album: ' + albumTitle;
   } else if (cv.type === 'group') {
     const isArtist = cv.groupType === 'artist';
     tracks = cv.tracks || [];
     kindEl.textContent = isArtist ? 'ARTIST' : 'ALBUM';
-    const meta = [cv.subtitle, tracks.length + (tracks.length === 1 ? ' song' : ' songs') + ' in these results'].filter(Boolean).join(' · ');
     if (isArtist) {
-      const bg = cv.cover ? ' style="background-image:url(' + esc(cv.cover) + ')"' : '';
-      hero = '<div class="artist-hero"' + bg + '><div class="artist-hero-overlay"><div class="kind">Artist</div><h2>' + esc(cv.title) + '</h2><div class="verified"><span class="ic sm" data-icon="check"></span>Verified</div><div class="meta">' + (tracks.length) + ' monthly listeners</div></div></div>';
+      backdrop = '';
+      const followers = cv.following ? 'Following' : 'Follow';
+      hero = '<div class="artist-hero"><div class="artist-hero-content"><h2>' + esc(cv.title) + '</h2><div class="artist-verified">' + iconHTML('check', 'sm') + ' Verified by Spotify</div></div></div>' +
+        '<div class="artist-content">' +
+        '<div class="artist-listeners">' + tracks.length + (tracks.length === 1 ? ' popular track' : ' popular tracks') + '</div>' +
+        '<div class="artist-actions"><div class="artist-actions-left">' +
+        artistAvatarHTML(cv.title, 'artist-thumb') +
+        '<button class="follow-btn' + (cv.following ? ' following' : '') + '" data-act="followArtist">' + followers + '</button>' +
+        '<button class="icon-btn" data-act="artistMore" aria-label="More"><span class="ic sm" data-icon="more"></span></button>' +
+        '</div><div class="artist-actions-right">' +
+        '<button class="icon-btn shuffle-btn" data-act="playView" data-shuffle="1" aria-label="Shuffle">' + ic('shuffle') + '</button>' +
+        '<button class="round-play" data-act="playView" data-shuffle="0" aria-label="Play">' + ic('play') + '</button>' +
+        '</div></div>' +
+        '<div class="artist-tabs">' +
+        '<button class="artist-tab active" data-act="artistTab" data-tab="music">Music</button>' +
+        '</div></div>';
     } else {
-      const art = cv.cover
-        ? artHTML(cv.cover, 'hero-art')
-        : '<div class="hero-art grad">' + ic('music') + '</div>';
-      hero = '<div class="view-hero">' + art + '<div class="kind">Album</div><h2>' + esc(cv.title) + '</h2><div class="meta">' + esc(meta) + '</div></div>';
+      backdrop = cv.cover || '';
+      const art = cv.cover ? artHTML(cv.cover, 'hero-art') : '<div class="hero-art grad">' + ic('music') + '</div>';
+      cv.headerTitle = cv.title || 'Album';
+      cv.moreByArtist = cv.subtitle || '';
+      hero = '<div class="album-hero"><div class="album-art-wrap">' + art + '</div><h2 class="album-title">' + esc(cv.title) + '</h2><div class="album-artist-row">' + (cv.subtitle ? artistAvatarHTML(cv.subtitle, 'album-artist-img') : '') + '<span>' + esc(cv.subtitle || '') + '</span></div><div class="album-meta">' + esc(['Album', fmtDate(cv.releaseDate)].filter(Boolean).join(' • ')) + '</div>' +
+        albumActionsHTML(cv.cover || '') + '</div>';
     }
     label = (isArtist ? 'Artist: ' : 'Album: ') + cv.title;
   } else if (cv.type === 'releases') {
     kindEl.textContent = 'RELEASES';
-    hero = '<h2 style="font-size:24px;font-weight:800;margin:8px 0 16px">Releases</h2>';
-    tracks = [];
+    backdrop = cv.cover || '';
+    hero = '<div class="releases-head"><div class="releases-title">Releases <span class="ic sm" data-icon="down"></span></div><div class="releases-artist">' + artistAvatarHTML(cv.title || '', 'releases-cover') + '<b>' + esc(cv.title || '') + '</b><span> • ' + ((cv.releases || []).length) + ' releases</span></div></div>';
     label = 'Releases';
+  }
+
+  if (backdrop) {
+    view.classList.remove('no-art');
+    view.style.setProperty('--view-art', 'url("' + String(backdrop).replace(/"/g, '%22') + '")');
+  } else {
+    view.classList.add('no-art');
+    view.style.removeProperty('--view-art');
   }
 
   const listId = registerList(tracks, label);
   cv._listId = listId;
+  const isArtist = cv.type === 'group' && cv.groupType === 'artist';
+  const isAlbumView = viewType === 'album';
 
   if (!tracks.length && cv.type !== 'releases') {
-    setHTML(body, hero + '<div class="status">' + (cv.type === 'playlist' ? 'This playlist is empty. Use the ⋯ menu on any song to add it.' : (cv.type === 'group' && cv.groupType === 'artist' ? '' : 'Nothing here yet.')) + '</div>' + (cv.type === 'group' && cv.groupType === 'artist' ? renderArtistReleases(cv) : ''));
-    if (cv.type === 'group' && cv.groupType === 'artist') body.scrollTop = 0;
+    const emptyMsg = cv.type === 'playlist' ? 'This playlist is empty. Use the ⋯ menu on any song to add it.' : (isArtist ? '' : 'Nothing here yet.');
+    setHTML(body, hero + (emptyMsg ? '<div class="status">' + emptyMsg + '</div>' : '') + (isArtist ? renderArtistReleases(cv) : ''));
+    body.scrollTop = 0;
+    $('view-title').textContent = isAlbumView ? (cv.headerTitle || cv.title || '') : '';
+    view.classList.remove('scrolled');
     return;
   }
 
   let html = hero;
-  const isArtist = cv.type === 'group' && cv.groupType === 'artist';
-  if (tracks.length) {
-    if (isArtist) html += '<div class="section-head" style="margin-top:14px"><h2>Popular</h2></div>';
+  if (cv.type === 'liked' || cv.type === 'recents' || cv.type === 'playlist') {
     html += '<div class="view-actions">' +
-      '<button class="icon-btn" data-act="playView" data-shuffle="1" aria-label="Shuffle play" style="color:var(--accent)">' + ic('shuffle') + '</button>' +
-      '<button class="round-play" data-act="playView" data-shuffle="0" aria-label="Play">' + ic('play') + '</button>' +
-      '</div>';
-    const noArt = cv.type === 'album' || (cv.type === 'group' && cv.groupType !== 'artist');
-    tracks.forEach((t, i) => {
-      html += trackRowHTML(t, i, listId, { number: i + 1, art: !noArt, album: !noArt });
+      '<button class="icon-btn" data-act="playView" data-shuffle="1" aria-label="Shuffle play">' + ic('shuffle') + '</button>' +
+      '<button class="round-play" data-act="playView" data-shuffle="0" aria-label="Play">' + ic('play') + '</button></div>';
+  }
+  if (isArtist) {
+    html += '<div class="section-head" style="margin:8px 0 10px"><h2>Popular</h2><button data-act="artistShowAll">Show all</button></div>';
+  }
+  if (tracks.length) {
+    const popular = isArtist ? tracks.slice(0, 10) : tracks;
+    popular.forEach((t, i) => {
+      if (cv.type === 'album' || (cv.type === 'group' && cv.groupType !== 'artist')) {
+        html += trackRowHTML(t, i, listId, { art: false, album: false });
+      } else {
+        html += trackRowHTML(t, i, listId, { number: i + 1, art: true, album: true });
+      }
     });
   }
-
   if (isArtist) html += renderArtistReleases(cv);
-
-  if (cv.type === 'releases') {
-    html += renderReleasesPage(cv);
+  if (cv.type === 'releases') html += renderReleasesPage(cv);
+  if (isAlbumView) {
+    html += '<div class="album-count">' + esc(albumCountText(tracks)) + '</div>';
+    html += renderMoreBy(cv);
   }
 
   setHTML(body, html);
   body.scrollTop = 0;
+  $('view-title').textContent = isAlbumView ? (cv.headerTitle || cv.title || '') : '';
+  if (isAlbumView) maybeLoadMoreBy(cv, cv.moreByArtist || '');
+  updateViewHeader();
 }
 
 function closeView() {
+  viewToken++;
+  const prev = viewStack.pop();
+  if (prev && prev.view) {
+    currentView = prev.view;
+    const view = $('view');
+    if (view.classList.contains('hidden') || view.classList.contains('enter')) showOverlay(view);
+    renderView();
+    const body = $('view-body');
+    body.scrollTop = prev.scrollTop || 0;
+    updateViewHeader();
+    if (prev.view.type === 'group' && prev.view.groupType === 'artist' && prev.view.releasesLoading && !prev.view.releases) {
+      loadArtistReleases(prev.view.title, prev.view);
+    }
+    return;
+  }
+  viewStack = [];
+  $('view').classList.remove('scrolled');
+  $('view-title').textContent = '';
   hideOverlay($('view'));
   currentView = null;
+}
+
+function openSettings() {
+  renderSettings();
+  showOverlay($('settings'));
+}
+
+function closeSettings() {
+  hideOverlay($('settings'));
 }
 
 /* ------------------------------------------------------------------ now playing */
@@ -1730,71 +2039,6 @@ function openNowPlaying() {
 function closeNowPlaying() {
   npOpen = false;
   hideOverlay($('nowplaying'));
-}
-
-let lyricsLines = [];
-let lyricsTimer = null;
-
-function parseLRC(text) {
-  const out = [];
-  const re = /\[(\d{2}):(\d{2})\.(\d{2,3})\](.*)/;
-  for (const raw of String(text || '').split(/\r?\n/)) {
-    const m = raw.match(re);
-    if (!m) continue;
-    const min = Number(m[1]);
-    const sec = Number(m[2]);
-    const frac = m[3].length === 2 ? Number(m[3]) / 100 : Number(m[3]) / 1000;
-    const line = m[4].trim();
-    if (line) out.push({ time: min * 60 + sec + frac, text: line });
-  }
-  return out;
-}
-
-async function fetchLyrics(track) {
-  const url = 'https://lrclib.net/api/get?artist_name=' + encodeURIComponent(primaryArtist(track.artist)) + '&track_name=' + encodeURIComponent(track.title) + '&duration=' + (track.duration || 0);
-  const res = await fetch(url);
-  if (!res.ok) throw new Error('No lyrics found');
-  const data = await res.json();
-  if (data.syncedLyrics) return { type: 'synced', lines: parseLRC(data.syncedLyrics) };
-  if (data.plainLyrics) return { type: 'plain', text: data.plainLyrics };
-  throw new Error('No lyrics found');
-}
-
-function openLyrics() {
-  const t = player.current;
-  if (!t) return;
-  showOverlay($('lyrics'));
-  setHTML($('lyrics-body'), '<div class="status"><div class="spinner"></div>Loading lyrics…</div>');
-  if (lyricsTimer) { clearInterval(lyricsTimer); lyricsTimer = null; }
-  lyricsLines = [];
-  fetchLyrics(t).then((data) => {
-    if (data.type === 'plain') {
-      setHTML($('lyrics-body'), '<div class="lyrics-plain">' + esc(data.text).replace(/\n/g, '<br>') + '</div>');
-      return;
-    }
-    lyricsLines = data.lines;
-    let html = '<div class="lyrics-synced">';
-    data.lines.forEach((l, i) => { html += '<div class="lyric-line" data-i="' + i + '">' + esc(l.text) + '</div>'; });
-    html += '</div>';
-    setHTML($('lyrics-body'), html);
-    lyricsTimer = setInterval(() => {
-      if (!lyricsLines.length) return;
-      const cur = player.currentTime;
-      let idx = -1;
-      for (let i = 0; i < lyricsLines.length; i++) { if (lyricsLines[i].time <= cur) idx = i; else break; }
-      const els = $('lyrics-body').querySelectorAll('.lyric-line');
-      els.forEach((el, i) => { if (i === idx) el.classList.add('active'); else el.classList.remove('active'); });
-      if (idx >= 0 && els[idx]) els[idx].scrollIntoView({ block: 'center', behavior: 'smooth' });
-    }, 250);
-  }).catch((e) => {
-    setHTML($('lyrics-body'), '<div class="status"><b>No lyrics found</b><br>' + esc(e.message) + '</div>');
-  });
-}
-
-function closeLyrics() {
-  if (lyricsTimer) { clearInterval(lyricsTimer); lyricsTimer = null; }
-  lyricsLines = [];
-  hideOverlay($('lyrics'));
 }
 
 function renderNowPlaying() {
@@ -1845,6 +2089,8 @@ function updatePlayerUI() {
     $('mini-title').textContent = t.title;
     $('mini-artist').textContent = player.error ? player.error : t.artist;
     $('mini-title').style.color = player.error ? '#ff9c9c' : '';
+    const miniLike = $('mini-like');
+    if (miniLike) miniLike.classList.toggle('liked', Boolean(isLiked(t)));
   }
   renderPlayState();
   renderShuffleRepeat();
@@ -2057,8 +2303,8 @@ function openQueue() {
 
 /* ------------------------------------------------------------------ navigation */
 function switchTab(name) {
-  if (name === 'premium' || name === 'create') {
-    toast(name === 'premium' ? 'Premium is not available in this build.' : 'Create is not available in this build.');
+  if (name === 'create') {
+    openNewPlaylistPrompt(null);
     return;
   }
   activeTab = name;
@@ -2143,6 +2389,50 @@ function handleAction(act, el, e) {
       openDiscography();
       break;
     }
+    case 'homeFilter': {
+      document.querySelectorAll('.home-filters .filter-pill').forEach((p) => p.classList.toggle('active', p === el));
+      break;
+    }
+    case 'followArtist': {
+      if (currentView && currentView.type === 'group' && currentView.groupType === 'artist') {
+        currentView.following = !currentView.following;
+        toast(currentView.following ? 'Following ' + currentView.title : 'Unfollowed ' + currentView.title);
+        const body = $('view-body');
+        const top = body.scrollTop;
+        renderView();
+        body.scrollTop = top;
+      }
+      break;
+    }
+    case 'artistMore': {
+      if (currentView) openSheet(currentView.title || 'Artist', '<p class="hint">More artist options are not available in this app.</p>');
+      break;
+    }
+    case 'artistShowAll':
+      toast('Showing the 10 most popular tracks.');
+      break;
+    case 'artistTab': {
+      if (el.dataset.tab !== 'music') toast(el.textContent + ' are not available in this app.');
+      break;
+    }
+    case 'albumAdd':
+      toast('Added to Your Library');
+      break;
+    case 'albumDownload':
+      toast('Downloads are not available.');
+      break;
+    case 'albumMore':
+      openSheet('Album', '<p class="hint">Album details come from iTunes and the active music source.</p>');
+      break;
+    case 'filterReleases': {
+      if (!currentView) break;
+      const body = $('view-body');
+      const top = body.scrollTop;
+      currentView.releaseFilter = el.dataset.filter || 'all';
+      renderView();
+      body.scrollTop = top;
+      break;
+    }
     case 'goSearch':
       switchTab('search');
       $('search-input').focus();
@@ -2178,7 +2468,10 @@ function handleAction(act, el, e) {
       break;
     case 'openLibrary':
       closeView();
-      switchTab('library');
+      openSettings();
+      break;
+    case 'openSettings':
+      openSettings();
       break;
     case 'newPlaylist':
       openNewPlaylistPrompt(null);
@@ -2209,14 +2502,14 @@ function handleAction(act, el, e) {
       save('bridgeEnabled');
       clearStreamCache();
       toast('Network bridge removed');
-      renderLibrary();
+      renderSettings();
       break;
     case 'toggleBridge':
       state.bridgeEnabled = !state.bridgeEnabled;
       save('bridgeEnabled');
       clearStreamCache();
       toast(state.bridgeEnabled ? 'Network bridge on' : 'Network bridge off');
-      renderLibrary();
+      renderSettings();
       break;
     default:
       break;
@@ -2267,6 +2560,23 @@ function bindEvents() {
     renderSearch();
     searchInput.focus();
   });
+  $('search-cancel').addEventListener('click', () => {
+    clearTimeout(searchTimer);
+    searchInput.value = '';
+    $('search-clear').classList.add('hidden');
+    searchState.query = '';
+    searchState.results = [];
+    searchState.albums = [];
+    searchState.artists = [];
+    searchState.groups = null;
+    searchState.error = null;
+    searchState.loading = false;
+    searchState.seq++;
+    renderSearch();
+    searchInput.blur();
+  });
+  $('btn-new-playlist').addEventListener('click', () => openNewPlaylistPrompt(null));
+  $('btn-search-tab').addEventListener('click', () => switchTab('search'));
 
   // Module file input
   document.addEventListener('change', (e) => {
@@ -2283,6 +2593,8 @@ function bindEvents() {
 
   // View overlay
   $('view-back').addEventListener('click', closeView);
+  $('settings-back').addEventListener('click', closeSettings);
+  $('view-body').addEventListener('scroll', updateViewHeader, { passive: true });
   $('view-more').addEventListener('click', () => {
     const cv = currentView;
     if (!cv) return;
@@ -2314,8 +2626,6 @@ function bindEvents() {
     if (player.current) toggleLike(player.current);
   });
      $('np-queue').addEventListener('click', openQueue);
-   $('np-lyrics').addEventListener('click', openLyrics);
-   $('lyrics-close').addEventListener('click', closeLyrics);
    $('btn-local-files').addEventListener('click', () => $('local-file-input').click());
    $('local-file-input').addEventListener('change', (e) => {
      const files = Array.from(e.target.files || []);
@@ -2369,7 +2679,12 @@ function bindEvents() {
   // Mini player
   $('mini-open').addEventListener('click', openNowPlaying);
   $('mini-play').addEventListener('click', () => player.toggle());
-  $('mini-next').addEventListener('click', () => player.nextUser());
+  $('mini-like').addEventListener('click', () => {
+    if (player.current) toggleLike(player.current);
+  });
+  $('mini-device').addEventListener('click', () => {
+    if (player.current) openQueue();
+  });
 
   // Sheets
   $('sheet-backdrop').addEventListener('click', closeSheet);
@@ -2416,6 +2731,7 @@ function bindEvents() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (sheetOpen) closeSheet();
+      else if (!$('settings').classList.contains('hidden')) closeSettings();
       else if (npOpen) closeNowPlaying();
       else if (currentView) closeView();
     }
