@@ -496,88 +496,29 @@ function offlineTrackCopy(track) {
   return copy;
 }
 
-/* Audio from some servers cannot be read by page scripts (CORS). For those
-   songs the file is kept as an opaque response in Cache Storage and played
-   through a site URL that sw.js answers. */
-const OFFLINE_CACHE = 'spotifin-audio-v1';
+const OLD_AUDIO_CACHE = 'spotifin-audio-v1';
 
-function offlineVirtualUrl(key) {
-  const base = location.origin + location.pathname.replace(/[^/]*$/, '');
-  return base + '__offline-audio/' + encodeURIComponent(key);
+function registerOfflineWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  try {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  } catch (e) { /* ignore */ }
 }
 
-let offlineSwPromise = null;
-function ensureOfflineSw() {
-  if (!('serviceWorker' in navigator)) return Promise.resolve(false);
-  if (offlineSwPromise) return offlineSwPromise;
-  offlineSwPromise = (async () => {
-    try {
-      const reg = await navigator.serviceWorker.register('./sw.js');
-      await navigator.serviceWorker.ready;
-      if (!navigator.serviceWorker.controller && reg.active) {
-        await new Promise((res) => {
-          const t = setTimeout(res, 1500);
-          navigator.serviceWorker.addEventListener('controllerchange', () => { clearTimeout(t); res(); }, { once: true });
-        });
+// Downloads saved by an older version as opaque cache entries cannot play on
+// iPhone: Safari needs byte-range answers that an opaque file cannot give.
+// Remove them, so the songs can be downloaded again the right way.
+async function cleanupOldOfflineAudio() {
+  try {
+    if (typeof caches !== 'undefined') await caches.delete(OLD_AUDIO_CACHE);
+  } catch (e) { /* ignore */ }
+  try {
+    const records = await offlineAll();
+    for (const rec of records) {
+      if (rec && rec.opaque) {
+        try { await offlineDelete(rec.key); } catch (e) { /* ignore */ }
       }
-      return Boolean(navigator.serviceWorker.controller);
-    } catch (e) {
-      offlineSwPromise = null;
-      return false;
     }
-  })();
-  return offlineSwPromise;
-}
-
-function verifyAudioUrl(url) {
-  return new Promise((resolve) => {
-    let done = false;
-    let audio;
-    const finish = (ok) => {
-      if (done) return;
-      done = true;
-      try { audio.removeAttribute('src'); audio.load(); } catch (e) { /* ignore */ }
-      resolve(ok);
-    };
-    try { audio = new Audio(); } catch (e) { resolve(false); return; }
-    audio.preload = 'metadata';
-    audio.muted = true;
-    audio.addEventListener('loadedmetadata', () => finish(true));
-    audio.addEventListener('error', () => finish(false));
-    setTimeout(() => finish(false), 12000);
-    audio.src = url;
-  });
-}
-
-async function saveOpaqueAudio(key, url) {
-  const ready = await ensureOfflineSw();
-  if (!ready || typeof caches === 'undefined') return false;
-  let virtualUrl = '';
-  try {
-    const res = await fetch(url, { mode: 'no-cors', credentials: 'omit' });
-    if (res.type !== 'opaque' && !res.ok) return false;
-    const cache = await caches.open(OFFLINE_CACHE);
-    virtualUrl = offlineVirtualUrl(key);
-    await cache.put(new Request(virtualUrl), res);
-  } catch (e) {
-    return false;
-  }
-  const ok = await verifyAudioUrl(virtualUrl);
-  if (!ok) {
-    try {
-      const cache = await caches.open(OFFLINE_CACHE);
-      await cache.delete(virtualUrl);
-    } catch (e) { /* ignore */ }
-    return false;
-  }
-  return true;
-}
-
-async function deleteOpaqueAudio(key) {
-  try {
-    if (typeof caches === 'undefined') return;
-    const cache = await caches.open(OFFLINE_CACHE);
-    await cache.delete(offlineVirtualUrl(key));
   } catch (e) { /* ignore */ }
 }
 
@@ -587,26 +528,17 @@ async function offlineStreamFor(track) {
   if (offlineUrls.has(key)) return offlineUrls.get(key);
   try {
     const rec = await offlineGet(key);
-    if (!rec) return null;
-    if (rec.blob) {
-      const url = URL.createObjectURL(rec.blob);
-      offlineUrls.set(key, url);
-      return url;
-    }
-    if (rec.opaque) {
-      const ready = await ensureOfflineSw();
-      if (!ready) return null;
-      const url = offlineVirtualUrl(key);
-      offlineUrls.set(key, url);
-      return url;
-    }
-    return null;
+    if (!rec || !rec.blob) return null;
+    const url = URL.createObjectURL(rec.blob);
+    offlineUrls.set(key, url);
+    return url;
   } catch (e) {
     return null;
   }
 }
 
 async function initOffline() {
+  await cleanupOldOfflineAudio();
   try {
     const keys = await offlineKeys();
     offlineSet.clear();
@@ -614,7 +546,7 @@ async function initOffline() {
   } catch (e) {
     /* Offline storage is not available in this browser. */
   }
-  ensureOfflineSw();
+  registerOfflineWorker();
   updateOfflineSummary();
   if (activeTab === 'library') renderLibrary();
   if (currentView && currentView.type === 'downloads') refreshDownloadsView();
@@ -676,6 +608,59 @@ async function fetchAudioViaProxies(url) {
   throw new Error('The audio server blocked the download. Turn on the network bridge in Settings and try again.');
 }
 
+const DOWNLOAD_QUALITY = { auto: '', low: 'LOW', high: 'HIGH', lossless: 'LOSSLESS' };
+
+function downloadQualityHint() {
+  const value = String(state.downloadQuality || 'auto');
+  return DOWNLOAD_QUALITY[value] || '';
+}
+
+async function tryDownloadStream(stream) {
+  if (!stream || !stream.streamUrl) return null;
+  if (stream.streamType === 'hls' || /\.m3u8(\?|$)/i.test(stream.streamUrl)) return null;
+  try {
+    return await fetchAudioDirect(stream.streamUrl);
+  } catch (e) {
+    /* the server may block browser fetch; try the bridge and proxies */
+  }
+  try {
+    return await fetchAudioViaProxies(stream.streamUrl);
+  } catch (e) {
+    return null;
+  }
+}
+
+// If the first source blocks downloads, search the other modules for the same
+// song and download a playable copy from there.
+async function downloadFromOtherModules(track, qualityHint) {
+  const ownId = track._m || state.activeModuleId;
+  const order = rankedModules(ownId).filter((e) => e.info.id !== ownId);
+  const queries = [track.title + ' ' + primaryArtist(track.artist), track.title];
+  for (const entry of order) {
+    if (entry.info.id === 'youtube-music-direct' && !(state.bridgeEnabled && String(state.bridgeUrl || '').trim())) continue;
+    for (const q of queries) {
+      let list = [];
+      try {
+        const res = await entry.module.searchTracks(q, 8, contextFor(entry.info.id));
+        list = ((res && res.tracks) || []).map((t) => cleanTrack(t, entry.info.id)).filter(Boolean);
+      } catch (e) {
+        break;
+      }
+      const matches = scoredMatches(track, list).slice(0, 3);
+      for (const match of matches) {
+        try {
+          const stream = await tryResolveStream(entry, match.id, match, qualityHint, true);
+          const blob = await tryDownloadStream(stream);
+          if (blob) return blob;
+        } catch (e) {
+          /* try the next match */
+        }
+      }
+    }
+  }
+  return null;
+}
+
 async function downloadTrack(track) {
   if (!track || track.id === undefined || track.id === null) throw new Error('This song cannot be downloaded.');
   const key = trackKey(track);
@@ -683,27 +668,28 @@ async function downloadTrack(track) {
   if (downloadsInProgress.has(key)) return 'busy';
   downloadsInProgress.add(key);
   try {
-    const stream = await player.resolver(track, { cache: false, silent: true, download: true });
+    const qualityHint = downloadQualityHint() || null;
+    const stream = await player.resolver(track, { cache: false, silent: true, download: true, qualityHint });
     if (!stream || !stream.streamUrl) throw new Error('No audio stream was found.');
     if (stream.streamType === 'hls' || /\.m3u8(\?|$)/i.test(stream.streamUrl)) {
       throw new Error('This song is only a stream and cannot be saved.');
     }
     let blob = null;
-    let opaque = false;
     try {
       blob = await fetchAudioDirect(stream.streamUrl);
     } catch (e) {
       blob = null;
     }
     if (!blob) {
-      opaque = await saveOpaqueAudio(key, stream.streamUrl);
-      if (!opaque) blob = await fetchAudioViaProxies(stream.streamUrl);
+      try {
+        blob = await fetchAudioViaProxies(stream.streamUrl);
+      } catch (e) {
+        blob = null;
+      }
     }
-    if (opaque) {
-      await offlinePut({ key, track: offlineTrackCopy(track), size: 0, ts: Date.now(), opaque: true });
-    } else {
-      await offlinePut({ key, blob, track: offlineTrackCopy(track), size: blob.size, ts: Date.now() });
-    }
+    if (!blob) blob = await downloadFromOtherModules(track, qualityHint);
+    if (!blob) throw new Error('The audio server blocked the download. Turn on the network bridge in Settings and try again.');
+    await offlinePut({ key, blob, track: offlineTrackCopy(track), size: blob.size, ts: Date.now() });
     offlineSet.add(key);
     updateOfflineSummary();
     return 'saved';
@@ -714,7 +700,6 @@ async function downloadTrack(track) {
 
 async function removeDownload(track) {
   const key = trackKey(track);
-  await deleteOpaqueAudio(key);
   try {
     await offlineDelete(key);
   } catch (e) { /* ignore */ }
@@ -797,7 +782,7 @@ async function refreshDownloadsView() {
 
 async function clearAllDownloads() {
   try {
-    if (typeof caches !== 'undefined') await caches.delete(OFFLINE_CACHE);
+    if (typeof caches !== 'undefined') await caches.delete(OLD_AUDIO_CACHE);
   } catch (e) { /* ignore */ }
   try {
     await offlineClear();
@@ -831,10 +816,34 @@ function isBlockedError(message) {
   return /failed to fetch|network ?error|cors|load failed/i.test(String(message || ''));
 }
 
+// Map a generic download quality to the values a module understands.
+function moduleQualityValue(moduleId, want) {
+  const entry = modules.get(moduleId);
+  const qdef = entry && entry.info && entry.info.settings && entry.info.settings.quality;
+  const options = qdef && Array.isArray(qdef.options) ? qdef.options.map((o) => String(o.value)) : [];
+  if (!options.length) return want;
+  const upper = options.map((o) => o.toUpperCase());
+  if (upper.includes('LOW') || upper.includes('HIGH') || upper.includes('LOSSLESS')) {
+    if (want === 'LOW' && upper.includes('LOW')) return 'LOW';
+    if (want === 'HIGH' && upper.includes('HIGH')) return 'HIGH';
+    if (want === 'LOSSLESS') {
+      if (upper.includes('LOSSLESS')) return 'LOSSLESS';
+      if (upper.includes('HIGH')) return 'HIGH';
+    }
+    return want;
+  }
+  const nums = options.map(Number).filter((n) => isFinite(n) && n > 0).sort((a, b) => a - b);
+  if (nums.length) {
+    if (want === 'LOW') return String(nums[Math.min(1, nums.length - 1)]);
+    return String(nums[nums.length - 1]);
+  }
+  return want;
+}
+
 async function tryResolveStream(entry, trackId, track, qualityHint, download) {
   const settings = getModuleSettings(entry.info.id);
-  const preferred = qualityHint || settings.quality || 'LOSSLESS';
-  const ladder = qualityHint ? [qualityHint] : qualityLadder(entry.info.id, preferred);
+  const preferred = qualityHint ? moduleQualityValue(entry.info.id, qualityHint) : (settings.quality || 'LOSSLESS');
+  const ladder = qualityLadder(entry.info.id, preferred);
   const useDownload = Boolean(download) && typeof entry.module.getTrackDownloadUrl === 'function';
   let lastErr = null;
   for (const q of ladder) {
@@ -1643,7 +1652,18 @@ function renderSettings() {
 
   // Offline downloads
   const dlSummary = offlineSummaryText || (offlineSet.size + (offlineSet.size === 1 ? ' song saved on this device' : ' songs saved on this device'));
+  const dq = String(state.downloadQuality || 'auto');
+  const dqOptions = [
+    ['auto', 'Best available'],
+    ['high', 'High (320 kbps)'],
+    ['low', 'Data saver (low)'],
+    ['lossless', 'Lossless (largest)'],
+  ];
   html += '<div class="mod-card"><div class="mod-name" style="font-size:14px">Offline downloads</div>' +
+    '<div class="setting-row"><div><div class="lbl">Download quality</div><div class="desc">Used for new downloads.</div></div>' +
+    '<select id="download-quality">' +
+    dqOptions.map((o) => '<option value="' + o[0] + '"' + (o[0] === dq ? ' selected' : '') + '>' + o[1] + '</option>').join('') +
+    '</select></div>' +
     '<p class="hint" id="offline-summary">' + esc(dlSummary) + '</p>' +
     '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">' +
     '<button class="btn ghost small" data-act="openDownloadsFromSettings">View downloads</button>' +
@@ -3418,6 +3438,10 @@ function bindEvents() {
     if (t.id === 'module-file') {
       addModuleFromFile(t.files && t.files[0]);
       t.value = '';
+    } else if (t.id === 'download-quality') {
+      state.downloadQuality = t.value;
+      save('downloadQuality');
+      toast('Download quality saved');
     } else if (t.dataset && t.dataset.setting) {
       setModuleSetting(t.dataset.module, t.dataset.setting, t.value);
       toast('Setting saved');

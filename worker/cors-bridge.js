@@ -20,8 +20,8 @@ const ALLOWED_HOSTS = [
   'www.googleapis.com',
   'open.spotify.com',
 ];
-// YouTube audio files (used by the module to check a stream before playback).
-const ALLOWED_SUFFIXES = ['.googlevideo.com'];
+// Audio hosts: YouTube audio files and Tidal audio files (used for downloads).
+const ALLOWED_SUFFIXES = ['.googlevideo.com', '.audio.tidal.com'];
 
 function isAllowedHost(hostname) {
   return ALLOWED_HOSTS.includes(hostname) || ALLOWED_SUFFIXES.some((s) => hostname.endsWith(s));
