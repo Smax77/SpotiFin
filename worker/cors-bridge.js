@@ -19,9 +19,10 @@ const ALLOWED_HOSTS = [
   'youtubei.googleapis.com',
   'www.googleapis.com',
   'open.spotify.com',
+  'www.jiosaavn.com',
 ];
-// Audio hosts: YouTube audio files and Tidal audio files (used for downloads).
-const ALLOWED_SUFFIXES = ['.googlevideo.com', '.audio.tidal.com'];
+// Audio hosts: YouTube, Tidal and JioSaavn audio files (used for downloads).
+const ALLOWED_SUFFIXES = ['.googlevideo.com', '.audio.tidal.com', '.saavncdn.com'];
 
 function isAllowedHost(hostname) {
   return ALLOWED_HOSTS.includes(hostname) || ALLOWED_SUFFIXES.some((s) => hostname.endsWith(s));

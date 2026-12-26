@@ -338,6 +338,9 @@ function friendlyError(message) {
   if (/http 410|gone|shut\s*down/i.test(raw)) {
     return { main: 'This music source is offline (HTTP 410).', sub: 'Pick or install another 8spine module in Settings.', raw };
   }
+  if (/host not allowed|network bridge is out of date|update worker\/cors-bridge/i.test(raw)) {
+    return { main: 'Your network bridge is out of date.', sub: 'Open worker/cors-bridge.js, copy the new code into your Cloudflare Worker, then press Deploy.', raw };
+  }
   if (/failed to fetch|networkerror|load failed|timed? ?out|cors/i.test(raw)) {
     if (!state.bridgeUrl) {
       return { main: 'This music API blocks browser requests (CORS).', sub: 'Add a network bridge in Settings → Network bridge, or pick another module.', raw };
@@ -589,22 +592,32 @@ function audioProxyCandidates(url) {
   return out;
 }
 
+const BRIDGE_OLD_MESSAGE = 'Your network bridge is out of date. Open worker/cors-bridge.js, copy the new code into your Cloudflare Worker, then press Deploy.';
+
 async function fetchAudioDirect(url) {
   const res = await fetch(url, { mode: 'cors', credentials: 'omit' });
-  if (!res.ok) throw new Error('HTTP ' + res.status);
+  if (!res.ok) {
+    let detail = '';
+    try { detail = await res.text(); } catch (e) { /* ignore */ }
+    const err = new Error('HTTP ' + res.status);
+    err.bridgeOld = /Host not allowed/i.test(detail);
+    throw err;
+  }
   const blob = await res.blob();
   if (!blob || !blob.size) throw new Error('The audio file was empty.');
   return blob;
 }
 
 async function fetchAudioViaProxies(url) {
+  let bridgeOld = false;
   for (const proxy of audioProxyCandidates(url)) {
     try {
       return await fetchAudioDirect(proxy);
     } catch (e) {
-      /* try the next proxy */
+      if (e && e.bridgeOld) bridgeOld = true;
     }
   }
+  if (bridgeOld) throw new Error(BRIDGE_OLD_MESSAGE);
   throw new Error('The audio server blocked the download. Turn on the network bridge in Settings and try again.');
 }
 
@@ -680,15 +693,17 @@ async function downloadTrack(track) {
     } catch (e) {
       blob = null;
     }
+    let proxyErr = null;
     if (!blob) {
       try {
         blob = await fetchAudioViaProxies(stream.streamUrl);
       } catch (e) {
         blob = null;
+        proxyErr = e;
       }
     }
     if (!blob) blob = await downloadFromOtherModules(track, qualityHint);
-    if (!blob) throw new Error('The audio server blocked the download. Turn on the network bridge in Settings and try again.');
+    if (!blob) throw (proxyErr && proxyErr.message ? proxyErr : new Error('The audio server blocked the download. Turn on the network bridge in Settings and try again.'));
     await offlinePut({ key, blob, track: offlineTrackCopy(track), size: blob.size, ts: Date.now() });
     offlineSet.add(key);
     updateOfflineSummary();
@@ -1642,7 +1657,7 @@ function renderSettings() {
   // Network bridge (for modules whose API blocks browser requests, such as YouTube Music)
   html += '<div class="mod-card"><div class="setting-row"><div><div class="mod-name" style="font-size:14px">Network bridge <span class="label">OPTIONAL</span></div><div class="desc">Use a deployed bridge for YouTube Music.</div></div>' +
     '<button class="btn small ' + (state.bridgeEnabled ? 'green' : 'ghost') + '" data-act="toggleBridge">' + (state.bridgeEnabled ? 'On' : 'Off') + '</button></div>' +
-    '<p class="hint">YouTube Music blocks direct browser requests. If a module fails with a CORS error, deploy the small bridge in <code>worker/cors-bridge.js</code> (see README) and paste its URL here.</p>' +
+    '<p class="hint">YouTube Music blocks direct browser requests. If a module fails with a CORS error, deploy the bridge in <code>worker/cors-bridge.js</code> and paste its URL here. If you already have a bridge, copy the new bridge code into your Cloudflare Worker and press Deploy again, or downloads from Tidal will fail.</p>' +
     '<div class="field"><input id="bridge-url" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://your-bridge.workers.dev" value="' + esc(state.bridgeUrl || '') + '">' +
     '<button class="btn green small" data-act="saveBridge">Save</button></div>' +
     (state.bridgeUrl ? '<div style="margin-top:10px;display:flex;align-items:center;gap:10px"><span class="label">' + (state.bridgeEnabled ? 'ACTIVE' : 'SAVED') + '</span><span class="mod-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">' + esc(state.bridgeUrl) + '</span><button class="btn ghost small" data-act="clearBridge">Remove</button></div>' : '') +

@@ -1,7 +1,7 @@
 // SpotiFin service worker.
 // Saves the app files so the app opens with no internet.
 
-const APP_CACHE = 'spotifin-app-v2';
+const APP_CACHE = 'spotifin-app-v3';
 
 const APP_FILES = [
   './',
