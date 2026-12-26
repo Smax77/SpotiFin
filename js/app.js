@@ -1,5 +1,5 @@
 import { loadModule, createModuleFetch, buildContext, cleanTrack, trackKey } from './engine.js';
-import { state, save, cacheGet, cachePut } from './store.js';
+import { state, save, cacheGet, cachePut, offlinePut, offlineGet, offlineDelete, offlineKeys, offlineAll, offlineClear } from './store.js';
 import { Player } from './player.js';
 
 /* ------------------------------------------------------------------ icons */
@@ -477,6 +477,231 @@ function clearStreamCache() {
 }
 try { window.__clearStreamCache = clearStreamCache; } catch (e) { /* ignore */ }
 
+/* ------------------------------------------------------------------ offline downloads */
+const offlineSet = new Set();
+const offlineUrls = new Map();
+const downloadsInProgress = new Set();
+let offlineSummaryText = '';
+
+function isDownloaded(track) {
+  return Boolean(track && offlineSet.has(trackKey(track)));
+}
+
+function offlineTrackCopy(track) {
+  const copy = {};
+  for (const k of Object.keys(track || {})) {
+    if (k === '_localUrl' || k === '_playedBy' || k === '_play') continue;
+    copy[k] = track[k];
+  }
+  return copy;
+}
+
+async function offlineStreamFor(track) {
+  const key = trackKey(track);
+  if (!offlineSet.has(key)) return null;
+  if (offlineUrls.has(key)) return offlineUrls.get(key);
+  try {
+    const rec = await offlineGet(key);
+    if (!rec || !rec.blob) return null;
+    const url = URL.createObjectURL(rec.blob);
+    offlineUrls.set(key, url);
+    return url;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function initOffline() {
+  try {
+    const keys = await offlineKeys();
+    offlineSet.clear();
+    keys.forEach((k) => offlineSet.add(k));
+  } catch (e) {
+    /* Offline storage is not available in this browser. */
+  }
+  updateOfflineSummary();
+  if (activeTab === 'library') renderLibrary();
+  if (currentView && currentView.type === 'downloads') refreshDownloadsView();
+}
+
+function fmtBytes(n) {
+  const bytes = Number(n) || 0;
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + ' KB';
+  if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+}
+
+async function updateOfflineSummary() {
+  const n = offlineSet.size;
+  let text = n + (n === 1 ? ' song saved on this device' : ' songs saved on this device');
+  try {
+    const records = await offlineAll();
+    const total = records.reduce((s, r) => s + (Number(r && r.size) || 0), 0);
+    if (total) text += ' • ' + fmtBytes(total);
+  } catch (e) { /* ignore */ }
+  offlineSummaryText = text;
+  const el = document.getElementById('offline-summary');
+  if (el) el.textContent = text;
+}
+
+// Audio files often live on servers that allow <audio> playback but block
+// browser fetch (no CORS). Try the direct request first, then the user's
+// network bridge, then public CORS proxies.
+function audioProxyCandidates(url) {
+  const enc = encodeURIComponent(url);
+  const out = [];
+  const bridge = String(state.bridgeEnabled ? state.bridgeUrl : '').trim();
+  if (bridge && /^https?:\/\//i.test(bridge)) {
+    const b = bridge.replace(/\/+$/, '');
+    out.push(/[?&]url=$/.test(b) || b.endsWith('=') ? b + enc : b + '/?url=' + enc);
+  }
+  out.push('https://proxy.corsfix.com/?' + url);
+  out.push('https://api.allorigins.win/raw?url=' + enc);
+  return out;
+}
+
+async function fetchAudioBlob(url) {
+  const get = async (u) => {
+    const res = await fetch(u, { mode: 'cors', credentials: 'omit' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const blob = await res.blob();
+    if (!blob || !blob.size) throw new Error('The audio file was empty.');
+    return blob;
+  };
+  try {
+    return await get(url);
+  } catch (e) {
+    /* try a proxy below */
+  }
+  for (const proxy of audioProxyCandidates(url)) {
+    try {
+      return await get(proxy);
+    } catch (e) {
+      /* try the next proxy */
+    }
+  }
+  throw new Error('The audio server blocked the download. Turn on the network bridge in Settings and try again.');
+}
+
+async function downloadTrack(track) {
+  if (!track || track.id === undefined || track.id === null) throw new Error('This song cannot be downloaded.');
+  const key = trackKey(track);
+  if (offlineSet.has(key)) return 'already';
+  if (downloadsInProgress.has(key)) return 'busy';
+  downloadsInProgress.add(key);
+  try {
+    const stream = await player.resolver(track, { cache: false, silent: true, download: true });
+    if (!stream || !stream.streamUrl) throw new Error('No audio stream was found.');
+    if (stream.streamType === 'hls' || /\.m3u8(\?|$)/i.test(stream.streamUrl)) {
+      throw new Error('This song is only a stream and cannot be saved.');
+    }
+    const blob = await fetchAudioBlob(stream.streamUrl);
+    await offlinePut({ key, blob, track: offlineTrackCopy(track), size: blob.size, ts: Date.now() });
+    offlineSet.add(key);
+    updateOfflineSummary();
+    return 'saved';
+  } finally {
+    downloadsInProgress.delete(key);
+  }
+}
+
+async function removeDownload(track) {
+  const key = trackKey(track);
+  try {
+    await offlineDelete(key);
+  } catch (e) { /* ignore */ }
+  offlineSet.delete(key);
+  updateOfflineSummary();
+}
+
+function afterOfflineChange() {
+  if (activeTab === 'library') renderLibrary();
+  if (currentView && currentView.type === 'downloads') refreshDownloadsView();
+  if (!$('settings').classList.contains('hidden')) renderSettings();
+}
+
+async function downloadTracks(tracks, label) {
+  const list = (tracks || []).filter((t) => t && t.id !== undefined && t.id !== null);
+  if (!list.length) {
+    toast('Nothing to download.');
+    return;
+  }
+  let done = 0;
+  let skipped = 0;
+  let failed = 0;
+  const total = list.length;
+  toast('Downloading ' + total + (total === 1 ? ' song…' : ' songs…'));
+  for (let i = 0; i < list.length; i++) {
+    const t = list[i];
+    if (offlineSet.has(trackKey(t))) {
+      skipped++;
+      continue;
+    }
+    try {
+      await downloadTrack(t);
+      done++;
+    } catch (e) {
+      failed++;
+    }
+    if (total > 1) toast('Downloading ' + (i + 1) + ' of ' + total + '…');
+  }
+  const parts = [];
+  if (done) parts.push(done + ' downloaded');
+  if (skipped) parts.push(skipped + ' already saved');
+  if (failed) parts.push(failed + ' failed');
+  toast((label ? label + ': ' : '') + (parts.join(' • ') || 'Download finished'));
+  afterOfflineChange();
+}
+
+async function openDownloads() {
+  let records = [];
+  try {
+    records = await offlineAll();
+  } catch (e) {
+    records = [];
+  }
+  records.sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
+  const tracks = records.map((r) => r && r.track).filter(Boolean);
+  currentView = { type: 'downloads', tracks };
+  showOverlay($('view'));
+  renderView();
+}
+
+async function refreshDownloadsView() {
+  if (!currentView || currentView.type !== 'downloads') return;
+  let records = [];
+  try {
+    records = await offlineAll();
+  } catch (e) {
+    records = [];
+  }
+  records.sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
+  currentView.tracks = records.map((r) => r && r.track).filter(Boolean);
+  if (currentView.tracks.length) {
+    const body = $('view-body');
+    const top = body ? body.scrollTop : 0;
+    renderView();
+    if (body) body.scrollTop = top;
+  } else {
+    renderView();
+  }
+}
+
+async function clearAllDownloads() {
+  try {
+    await offlineClear();
+  } catch (e) { /* ignore */ }
+  offlineSet.clear();
+  offlineUrls.forEach((url) => {
+    try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ }
+  });
+  offlineUrls.clear();
+  toast('Downloads removed');
+  updateOfflineSummary();
+  afterOfflineChange();
+}
+
 // Quality ladder: preferred quality first, then the next lower quality the module offers.
 function qualityLadder(moduleId, preferred) {
   const entry = modules.get(moduleId);
@@ -493,18 +718,22 @@ function qualityLadder(moduleId, preferred) {
 }
 
 function isBlockedError(message) {
-  return /failed to fetch|networkerror|cors|load failed/i.test(String(message || ''));
+  return /failed to fetch|network ?error|cors|load failed/i.test(String(message || ''));
 }
 
-async function tryResolveStream(entry, trackId, track, qualityHint) {
+async function tryResolveStream(entry, trackId, track, qualityHint, download) {
   const settings = getModuleSettings(entry.info.id);
   const preferred = qualityHint || settings.quality || 'LOSSLESS';
   const ladder = qualityHint ? [qualityHint] : qualityLadder(entry.info.id, preferred);
+  const useDownload = Boolean(download) && typeof entry.module.getTrackDownloadUrl === 'function';
   let lastErr = null;
   for (const q of ladder) {
     try {
-      const res = await entry.module.getTrackStreamUrl(trackId, q, contextFor(entry.info.id, track, q));
+      const res = useDownload
+        ? await entry.module.getTrackDownloadUrl(trackId, q, contextFor(entry.info.id, track, q))
+        : await entry.module.getTrackStreamUrl(trackId, q, contextFor(entry.info.id, track, q));
       const stream = typeof res === 'string' ? { streamUrl: res } : res || {};
+      if (!stream.streamUrl && stream.downloadUrl) stream.streamUrl = stream.downloadUrl;
       if (stream.streamUrl) return stream;
       lastErr = new Error('The module returned no stream URL.');
     } catch (e) {
@@ -534,10 +763,15 @@ function finishStream(track, stream, key, entry, matched) {
 player.resolver = async (track, opts) => {
   opts = opts || {};
   const bypassCache = Boolean(opts.bypassCache);
+  const download = Boolean(opts.download);
   const cacheResult = opts.cache !== false;
   const qualityHint = opts.qualityHint || null;
   const skip = new Set(opts.skip || []);
   if (track && track._localUrl) return { streamUrl: track._localUrl, ts: Date.now() };
+  if (!bypassCache && track) {
+    const offlineUrl = await offlineStreamFor(track);
+    if (offlineUrl) return { streamUrl: offlineUrl, ts: Date.now(), offline: true };
+  }
   const key = trackKey(track);
   if (!bypassCache) {
     const hit = streamCache.get(key);
@@ -553,7 +787,7 @@ player.resolver = async (track, opts) => {
   const saved = track._play;
   if (saved && !skip.has(saved.m) && modules.has(saved.m) && Date.now() - saved.ts < PLAY_TTL) {
     try {
-      const stream = await tryResolveStream(modules.get(saved.m), saved.id, track, qualityHint);
+      const stream = await tryResolveStream(modules.get(saved.m), saved.id, track, qualityHint, download);
       recordModuleResult(saved.m, true);
       const out = finishStream(track, stream, key, modules.get(saved.m), true);
       if (!cacheResult) streamCache.delete(key);
@@ -569,7 +803,7 @@ player.resolver = async (track, opts) => {
   if (!skip.has(ownId) && modules.has(ownId) && !(saved && saved.m === ownId)) {
     const own = modules.get(ownId);
     try {
-      const stream = await tryResolveStream(own, track.id, track, qualityHint);
+      const stream = await tryResolveStream(own, track.id, track, qualityHint, download);
       recordModuleResult(ownId, true);
       track._play = { m: ownId, id: track.id, ts: Date.now() };
       const out = finishStream(track, stream, key, own, false);
@@ -603,10 +837,10 @@ player.resolver = async (track, opts) => {
       if (!matches.length) continue;
       for (const match of matches) {
         try {
-          const stream = await tryResolveStream(entry, match.id, match, qualityHint);
+          const stream = await tryResolveStream(entry, match.id, match, qualityHint, download);
           recordModuleResult(entry.info.id, true);
           track._play = { m: entry.info.id, id: match.id, ts: Date.now() };
-          toast('Playing with ' + entry.info.name);
+          if (!opts.silent) toast('Playing with ' + entry.info.name);
           const out = finishStream(track, stream, key, entry, true);
           if (!cacheResult) streamCache.delete(key);
           return out;
@@ -624,7 +858,7 @@ player.resolver = async (track, opts) => {
     await new Promise((r) => setTimeout(r, 350));
     const own = modules.get(ownId);
     try {
-      const stream = await tryResolveStream(own, track.id, track, qualityHint);
+      const stream = await tryResolveStream(own, track.id, track, qualityHint, download);
       recordModuleResult(ownId, true);
       track._play = { m: ownId, id: track.id, ts: Date.now() };
       const out = finishStream(track, stream, key, own, false);
@@ -1169,6 +1403,7 @@ function trackRowHTML(t, idx, listId, opts = {}) {
     '<div class="track-info"><div class="track-title">' + esc(t.title) + '</div>' +
     '<div class="track-sub">' + sub + '</div></div>' +
     '<div class="track-side">' +
+    (offlineSet.has(key) ? '<span class="track-offline" aria-label="Downloaded"><span class="ic sm" data-icon="download"></span></span>' : '') +
     '<button class="save-check' + (liked ? ' liked' : '') + '" data-act="like" data-key="' + esc(key) + '" aria-label="Like"><span class="ic sm" data-icon="check"></span></button>' +
     '<button class="icon-btn" data-act="more" data-key="' + esc(key) + '" aria-label="More options"><span class="ic sm" data-icon="more"></span></button>' +
     '</div></div>'
@@ -1190,6 +1425,11 @@ function renderLibrary() {
       '<div class="art recent">' + ic('clock') + '</div>' +
       '<div><div class="name">Recently played</div><div class="sub">Playlist · ' + state.recents.length + (state.recents.length === 1 ? ' song' : ' songs') + '</div></div></div>';
   }
+
+  const dlCount = offlineSet.size;
+  html += '<div class="lib-tile" data-act="openDownloads" role="button" tabindex="0">' +
+    '<div class="art grad" style="background:linear-gradient(135deg,#145a37,#1ed760)">' + ic('download') + '</div>' +
+    '<div><div class="name">Downloaded</div><div class="sub">Playlist · ' + dlCount + (dlCount === 1 ? ' song' : ' songs') + ' • Available offline</div></div></div>';
 
   state.playlists.forEach((pl) => {
     html += '<div class="lib-tile" data-act="openPlaylist" data-id="' + esc(pl.id) + '" role="button" tabindex="0">' +
@@ -1290,7 +1530,18 @@ function renderSettings() {
     '</div>';
 
   html += '</div>';
+
+  // Offline downloads
+  const dlSummary = offlineSummaryText || (offlineSet.size + (offlineSet.size === 1 ? ' song saved on this device' : ' songs saved on this device'));
+  html += '<div class="mod-card"><div class="mod-name" style="font-size:14px">Offline downloads</div>' +
+    '<p class="hint" id="offline-summary">' + esc(dlSummary) + '</p>' +
+    '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">' +
+    '<button class="btn ghost small" data-act="openDownloadsFromSettings">View downloads</button>' +
+    (offlineSet.size ? '<button class="btn ghost small" data-act="clearDownloads">Remove all</button>' : '') +
+    '</div>' +
+    '<p class="hint">Downloaded songs stay on this device and play without internet. Use the ⋯ menu on a song, or the download button on an album, to save songs. Downloads use space on this device.</p></div>';
   setHTML(body, html);
+  updateOfflineSummary();
 }
 
 function saveBridge() {
@@ -1412,6 +1663,16 @@ function openPlaylist(id) {
   currentView = { type: 'playlist', playlist: pl };
   showOverlay($('view'));
   renderView();
+  if (pl.tracks.some((t) => typeof t.id === 'string' && t.id.indexOf('spotify:track:') === 0 && !t.coverLocked && (t._imported || !t.album))) {
+    refreshImportedCovers(pl).then((n) => {
+      if (n > 0 && currentView && currentView.type === 'playlist' && currentView.playlist === pl) {
+        const body = $('view-body');
+        const top = body.scrollTop;
+        renderView();
+        body.scrollTop = top;
+      }
+    });
+  }
 }
 
 function openGroupView(groupType, data) {
@@ -1873,12 +2134,16 @@ function renderView() {
     kindEl.textContent = 'PLAYLIST';
     hero = '<div class="view-hero"><div class="hero-art grad" style="background:linear-gradient(135deg,#1d6f4a,#2fd17c)">' + ic('clock') + '</div><h2>Recently played</h2><div class="meta">' + tracks.length + (tracks.length === 1 ? ' song' : ' songs') + '</div></div>';
     label = 'Recently played';
+  } else if (cv.type === 'downloads') {
+    tracks = cv.tracks || [];
+    kindEl.textContent = 'PLAYLIST';
+    hero = '<div class="view-hero"><div class="hero-art grad" style="background:linear-gradient(135deg,#145a37,#1ed760)">' + ic('download') + '</div><h2>Downloaded</h2><div class="meta">' + tracks.length + (tracks.length === 1 ? ' song' : ' songs') + ' • Plays without internet</div></div>';
+    label = 'Downloaded';
   } else if (cv.type === 'playlist') {
     const pl = cv.playlist;
-    tracks = pl.tracks;
+    tracks = sortPlaylistTracks(pl.tracks, cv.sort);
     kindEl.textContent = 'PLAYLIST';
-    const first = pl.tracks.find((t) => t.albumCover);
-    backdrop = first ? first.albumCover : '';
+    backdrop = '';
     hero = '<div class="view-hero">' + playlistArt(pl, 'hero-art') + '<h2>' + esc(pl.name) + '</h2><div class="meta">Playlist • ' + tracks.length + (tracks.length === 1 ? ' song' : ' songs') + '</div></div>';
     label = pl.name;
   } else if (cv.type === 'album') {
@@ -1952,7 +2217,9 @@ function renderView() {
   const isAlbumView = viewType === 'album';
 
   if (!tracks.length && cv.type !== 'releases') {
-    const emptyMsg = cv.type === 'playlist' ? 'This playlist is empty. Use the ⋯ menu on any song to add it.' : (isArtist ? '' : 'Nothing here yet.');
+    const emptyMsg = cv.type === 'downloads'
+      ? 'No downloads yet. Open the ⋯ menu on a song and choose Download.'
+      : (cv.type === 'playlist' ? 'This playlist is empty. Use the ⋯ menu on any song to add it.' : (isArtist ? '' : 'Nothing here yet.'));
     setHTML(body, hero + (emptyMsg ? '<div class="status">' + emptyMsg + '</div>' : '') + (isArtist ? renderArtistReleases(cv) : ''));
     body.scrollTop = 0;
     $('view-title').textContent = isAlbumView ? (cv.headerTitle || cv.title || '') : '';
@@ -1961,10 +2228,19 @@ function renderView() {
   }
 
   let html = hero;
-  if (cv.type === 'liked' || cv.type === 'recents' || cv.type === 'playlist') {
+  if (cv.type === 'liked' || cv.type === 'recents' || cv.type === 'playlist' || cv.type === 'downloads') {
     html += '<div class="view-actions">' +
       '<button class="icon-btn" data-act="playView" data-shuffle="1" aria-label="Shuffle play">' + ic('shuffle') + '</button>' +
       '<button class="round-play" data-act="playView" data-shuffle="0" aria-label="Play">' + ic('play') + '</button></div>';
+  }
+  if (cv.type === 'playlist' && tracks.length) {
+    const sort = cv.sort || 'original';
+    const sortOpts = [['original', 'Original order'], ['title', 'Title'], ['artist', 'Artist'], ['album', 'Album']];
+    html += '<div class="sort-row" role="group" aria-label="Sort playlist">' +
+      '<span class="sort-label">Sort</span>' +
+      sortOpts.map(([val, text]) =>
+        '<button class="sort-chip' + (sort === val ? ' active' : '') + '" data-act="sortPlaylist" data-sort="' + val + '" aria-pressed="' + (sort === val) + '">' + text + '</button>'
+      ).join('') + '</div>';
   }
   if (isArtist) {
     html += '<div class="section-head" style="margin:8px 0 10px"><h2>Popular</h2><button data-act="artistShowAll">Show all</button></div>';
@@ -1991,6 +2267,34 @@ function renderView() {
   $('view-title').textContent = isAlbumView ? (cv.headerTitle || cv.title || '') : '';
   if (isAlbumView) maybeLoadMoreBy(cv, cv.moreByArtist || '');
   updateViewHeader();
+}
+
+function cmpPlaylistText(a, b) {
+  return String(a || '').localeCompare(String(b || ''), undefined, { sensitivity: 'base', numeric: true });
+}
+
+function sortPlaylistTracks(list, mode) {
+  const arr = (list || []).slice();
+  if (mode === 'title') {
+    arr.sort((a, b) => cmpPlaylistText(a.title, b.title) || cmpPlaylistText(a.artist, b.artist));
+  } else if (mode === 'artist') {
+    const artistKey = (t) => normText(primaryArtist(t.artist));
+    const artistId = (t) => t.artistId || primaryArtist(t.artist).toLowerCase();
+    const albumKey = (t) => (t.albumId || (t.album || '').trim().toLowerCase());
+    const albumName = (t) => t.album || '\uffff';
+    const trackNo = (t) => Number(t.trackNumber) || 0;
+    arr.sort((a, b) =>
+      cmpPlaylistText(artistKey(a), artistKey(b)) ||
+      cmpPlaylistText(artistId(a), artistId(b)) ||
+      cmpPlaylistText(albumName(a), albumName(b)) ||
+      cmpPlaylistText(albumKey(a), albumKey(b)) ||
+      (trackNo(a) - trackNo(b)) ||
+      cmpPlaylistText(a.title, b.title));
+  } else if (mode === 'album') {
+    const an = (t) => t.album || '\uffff';
+    arr.sort((a, b) => cmpPlaylistText(an(a), an(b)) || cmpPlaylistText(a.artist, b.artist) || cmpPlaylistText(a.title, b.title));
+  }
+  return arr;
 }
 
 function closeView() {
@@ -2186,6 +2490,10 @@ function openTrackMenu(track, ctx = {}) {
   html += '<button class="sheet-item" data-sheet-act="addQueue">' + ic('plus', 'sm') + '<span class="grow">Add to queue</span></button>';
   html += '<button class="sheet-item" data-sheet-act="addPlaylist">' + ic('addlist', 'sm') + '<span class="grow">Add to playlist</span></button>';
   html += '<button class="sheet-item" data-sheet-act="like">' + ic(liked ? 'heart-fill' : 'heart', 'sm') + '<span class="grow">' + (liked ? 'Remove from Liked Songs' : 'Add to Liked Songs') + '</span></button>';
+  if (track.id !== undefined && track.id !== null && !track._localUrl && String(track.id).indexOf('local:') !== 0) {
+    const saved = isDownloaded(track);
+    html += '<button class="sheet-item" data-sheet-act="' + (saved ? 'removeDownload' : 'download') + '">' + ic(saved ? 'check' : 'download', 'sm') + '<span class="grow">' + (saved ? 'Remove download' : 'Download') + '</span></button>';
+  }
   if (track.albumId) {
     html += '<button class="sheet-item" data-sheet-act="album">' + ic('music', 'sm') + '<span class="grow">Go to album' + (track.album ? ' · ' + esc(track.album) : '') + '</span></button>';
   }
@@ -2208,6 +2516,19 @@ function openTrackMenu(track, ctx = {}) {
       openAddToPlaylist(track);
     } else if (act === 'like') {
       toggleLike(track);
+    } else if (act === 'download') {
+      toast('Downloading…');
+      downloadTrack(track).then((res) => {
+        toast(res === 'saved' ? 'Downloaded' : (res === 'already' ? 'Already downloaded' : 'Downloading…'));
+        afterOfflineChange();
+      }).catch((err) => {
+        toast('Could not download: ' + ((err && err.message) || err));
+      });
+    } else if (act === 'removeDownload') {
+      removeDownload(track).then(() => {
+        toast('Download removed');
+        afterOfflineChange();
+      });
     } else if (act === 'album') {
       const fallback = { title: track.album || 'Album', artist: primaryArtist(track.artist), cover: track.albumCover || '', tracks: [track] };
       openAlbum(track.albumId, track._m || state.activeModuleId, fallback);
@@ -2308,23 +2629,24 @@ function openImportSpotifyPrompt() {
   }
 }
 
-async function fetchSpotifyEmbedHtml(id) {
-  const target = 'https://open.spotify.com/embed/playlist/' + encodeURIComponent(id);
+async function fetchSpotifyHtml(kind, id) {
+  const target = 'https://open.spotify.com/embed/' + kind + '/' + encodeURIComponent(id);
   const enc = encodeURIComponent(target);
-  const urls = [
-    'https://api.allorigins.win/raw?url=' + enc,
-    'https://proxy.corsfix.com/?' + target,
+  const sources = [
+    { url: 'https://api.allorigins.win/raw?url=' + enc },
+    { url: 'https://r.jina.ai/' + target, headers: { 'X-Return-Format': 'html' } },
+    { url: 'https://proxy.corsfix.com/?' + target },
   ];
   const bridge = String(state.bridgeEnabled ? state.bridgeUrl : '').trim();
   if (bridge) {
     const b = bridge.replace(/\/+$/, '');
-    urls.push(/[?&]url=$/.test(b) || b.endsWith('=') ? b + enc : b + '/?url=' + enc);
+    sources.push({ url: /[?&]url=$/.test(b) || b.endsWith('=') ? b + enc : b + '/?url=' + enc });
   }
   let lastErr = null;
-  for (const u of urls) {
+  for (const src of sources) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const res = await fetch(u);
+        const res = await fetch(src.url, src.headers ? { headers: src.headers } : undefined);
         if (!res.ok) { lastErr = new Error('HTTP ' + res.status); continue; }
         const html = await res.text();
         if (html.indexOf('__NEXT_DATA__') !== -1) return html;
@@ -2337,32 +2659,286 @@ async function fetchSpotifyEmbedHtml(id) {
   throw lastErr || new Error('Could not reach Spotify.');
 }
 
+function getSpotifyNextData(html) {
+  const m = html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/);
+  if (!m) return null;
+  try {
+    return JSON.parse(m[1]);
+  } catch (e) {
+    return null;
+  }
+}
+
+function spotifyEmbedEntity(data) {
+  const pp = data && data.props && data.props.pageProps;
+  return (pp && pp.state && pp.state.data && pp.state.data.entity) || null;
+}
+
+function spotifyTrackFromEntity(t, cover, uri) {
+  const artists = Array.isArray(t.artists)
+    ? t.artists.map((a) => a && a.name).filter(Boolean).join(', ')
+    : '';
+  const subtitle = String(t.subtitle || artists || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+  return {
+    id: t.uri || uri || ('spotify:track:' + (t.id || t.uid || '')),
+    title: t.title || t.name || 'Unknown title',
+    artist: subtitle || 'Unknown artist',
+    album: '',
+    albumId: '',
+    artistId: '',
+    albumCover: cover,
+    trackNumber: 0,
+    discNumber: 0,
+    duration: Math.round((Number(t.duration) || 0) / 1000),
+    explicit: Boolean(t.isExplicit),
+    audioQuality: '',
+    _m: '__none__',
+    _imported: true,
+  };
+}
+
+function spotifyIdToUri(gid) {
+  const alphabet = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  let n = BigInt('0x' + String(gid || ''));
+  let out = '';
+  do {
+    out = alphabet[Number(n % 62n)] + out;
+    n /= 62n;
+  } while (n > 0n);
+  return out.padStart(22, '0');
+}
+
+// Re-check old imported songs so each one gets its own album cover and album.
+async function refreshImportedCovers(pl) {
+  if (!pl || !Array.isArray(pl.tracks) || !pl.tracks.length) return 0;
+  // Old imports that never had their own album cover get the cover now. All
+  // tracks with the playlist cover and no album are treated as old imports.
+  const pending = pl.tracks.filter((t) =>
+    typeof t.id === 'string' &&
+    t.id.indexOf('spotify:track:') === 0 &&
+    !t.coverLocked &&
+    (t._imported || !t.album));
+  if (!pending.length) return 0;
+  let done = 0;
+  toast('Updating covers… 0/' + pending.length);
+  try {
+    const id = pl.sourceId;
+    // A fresh embed page gives a fresh anonymous token. Old tokens expire
+    // and then the song metadata request fails with 401.
+    let token = '';
+    const html = await fetchSpotifyHtml('playlist', id);
+    const data = getSpotifyNextData(html);
+    const entity = spotifyEmbedEntity(data);
+    if (!entity) throw new Error('Could not read playlist data.');
+    token = spotifyAccessToken(data);
+    if (!token) throw new Error('Spotify did not give a token.');
+    let playlist = pl;
+    if (pl.id !== id) {
+      const oldId = pl.id;
+      playlist = createPlaylist(entity.name || pl.name || 'Imported playlist');
+      playlist.sourceId = id;
+      playlist.tracks = pl.tracks;
+      const idx = state.playlists.findIndex((p) => p.id === oldId);
+      if (idx > 0) {
+        state.playlists.splice(idx, 1);
+        state.playlists.unshift(playlist);
+      }
+      pl = playlist;
+      if (currentView && currentView.type === 'playlist' && currentView.playlist && currentView.playlist.id === oldId) {
+        currentView.playlist = playlist;
+      }
+    }
+    const fallbackCover = (entity.coverArt && Array.isArray(entity.coverArt.sources) && entity.coverArt.sources[0] && entity.coverArt.sources[0].url) || '';
+    let failures = 0;
+    await mapLimit(pending, 6, async (t) => {
+      const meta = await fetchSpotifyTrackMeta(token, t.id.split(':').pop());
+      if (meta && meta.name) {
+        const fresh = spotifyTrackFromMetadata(meta, fallbackCover, t.id);
+        t.title = fresh.title;
+        t.artist = fresh.artist;
+        t.album = fresh.album;
+        t.albumId = fresh.albumId;
+        t.artistId = fresh.artistId;
+        t.albumCover = fresh.albumCover;
+        t.trackNumber = fresh.trackNumber;
+        t.discNumber = fresh.discNumber;
+        t.duration = fresh.duration;
+        t.coverLocked = true;
+        t._imported = true;
+      } else {
+        failures++;
+      }
+      done++;
+      if (done % 5 === 0) toast('Updating covers… ' + done + '/' + pending.length);
+    });
+    save('playlists');
+    toast(failures ? 'Updated ' + (done - failures) + ' covers' : 'Covers updated');
+  } catch (e) {
+    toast('Could not update covers: ' + ((e && e.message) || e));
+  }
+  return done;
+}
+
+function spotifyAccessToken(data) {
+  const pp = data && data.props && data.props.pageProps;
+  const paths = [
+    pp && pp.state && pp.state.settings && pp.state.settings.session,
+    pp && pp.settings && pp.settings.session,
+    pp && pp.session,
+  ];
+  for (const sess of paths) {
+    if (sess && sess.accessToken) return sess.accessToken;
+  }
+  return '';
+}
+
+async function fetchSpotifyPlaylistUris(id, token) {
+  if (!token) return null;
+  try {
+    const res = await fetch('https://spclient.wg.spotify.com/playlist/v2/playlist/' + encodeURIComponent(id), {
+      headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const items = (data && data.contents && data.contents.items) || [];
+    const uris = items.map((it) => (it && it.uri) || '').filter((u) => u.indexOf('spotify:track:') === 0);
+    return uris.length ? uris : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function spotifyIdToHex(id) {
+  const alphabet = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  let n = 0n;
+  for (const ch of String(id || '')) {
+    const v = alphabet.indexOf(ch);
+    if (v < 0) return '';
+    n = n * 62n + BigInt(v);
+  }
+  return n.toString(16).padStart(32, '0');
+}
+
+function spotifyTrackFromMetadata(m, cover, uri) {
+  const artists = Array.isArray(m.artist)
+    ? m.artist.map((a) => a && a.name).filter(Boolean).join(', ')
+    : '';
+  let albumCover = cover;
+  const imgs = m.album && m.album.cover_group && m.album.cover_group.image;
+  if (Array.isArray(imgs) && imgs.length) {
+    const best = imgs.slice().sort((a, b) => (Number(b.width) || 0) - (Number(a.width) || 0))[0];
+    if (best && best.file_id) albumCover = 'https://i.scdn.co/image/' + best.file_id;
+  }
+  return {
+    id: uri,
+    title: m.name || 'Unknown title',
+    artist: artists || 'Unknown artist',
+    album: (m.album && m.album.name) || '',
+    albumId: (m.album && m.album.gid) || '',
+    artistId: (m.artist && m.artist[0] && m.artist[0].gid) || '',
+    albumCover,
+    trackNumber: Number(m.number) || 0,
+    discNumber: Number(m.disc_number) || 0,
+    duration: Math.round((Number(m.duration) || 0) / 1000),
+    explicit: Boolean(m.explicit),
+    audioQuality: '',
+    _m: '__none__',
+    _imported: true,
+  };
+}
+
+async function fetchSpotifyTrackMeta(token, trackId) {
+  const hex = spotifyIdToHex(trackId);
+  if (!token || !hex) return null;
+  try {
+    const res = await fetch('https://spclient.wg.spotify.com/metadata/4/track/' + hex + '?market=from_token', {
+      headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (e) {
+    return null;
+  }
+}
+
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      try {
+        out[i] = await fn(items[i], i);
+      } catch (e) {
+        out[i] = null;
+      }
+    }
+  };
+  const workers = [];
+  for (let i = 0; i < Math.min(limit, items.length); i++) workers.push(worker());
+  await Promise.all(workers);
+  return out;
+}
+
 async function importSpotifyPlaylist(url) {
   const id = parseSpotifyPlaylistId(url);
   if (!id) { toast('Invalid Spotify playlist link'); return null; }
   toast('Importing playlist…');
   try {
-    const html = await fetchSpotifyEmbedHtml(id);
-    const m = html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/);
-    if (!m) throw new Error('Could not read playlist data.');
-    const data = JSON.parse(m[1]);
-    const entity = data && data.props && data.props.pageProps && data.props.pageProps.state && data.props.pageProps.state.data && data.props.pageProps.state.data.entity;
+    const html = await fetchSpotifyHtml('playlist', id);
+    const data = getSpotifyNextData(html);
+    const entity = spotifyEmbedEntity(data);
     if (!entity) throw new Error('Playlist not found.');
     const name = entity.name || 'Imported playlist';
     const cover = (entity.coverArt && Array.isArray(entity.coverArt.sources) && entity.coverArt.sources[0] && entity.coverArt.sources[0].url) || '';
-    const tracks = (entity.trackList || []).map((t) => ({
-      id: t.uri || ('spotify:' + (t.uid || '')),
-      title: t.title || 'Unknown title',
-      artist: String(t.subtitle || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim() || 'Unknown artist',
-      album: '',
-      albumId: '',
-      albumCover: cover,
-      duration: Math.round((Number(t.duration) || 0) / 1000),
-      explicit: Boolean(t.isExplicit),
-      audioQuality: '',
-      _m: '__none__',
-    }));
+    const embedTracks = (entity.trackList || []).map((t) => spotifyTrackFromEntity(t, cover));
+    let tracks = embedTracks;
+
+    // The embed page stops at 100 songs. Ask Spotify for the full track list,
+    // then load song metadata for every song so each one gets its own album
+    // cover and album name. The song metadata is the most reliable part, so
+    // keep the embed tracks if the token does not work.
+    const token = spotifyAccessToken(data);
+    const uris = await fetchSpotifyPlaylistUris(id, token);
+    if (uris && uris.length) {
+      const byUri = new Map(embedTracks.map((t) => [t.id, t]));
+      let done = 0;
+      let metaOk = 0;
+      const fetched = await mapLimit(uris, 6, async (uri) => {
+        const trackId = uri.split(':').pop();
+        let out = null;
+        // Song metadata gives each song its own album cover and album name.
+        const meta = await fetchSpotifyTrackMeta(token, trackId);
+        if (meta && meta.name) {
+          out = spotifyTrackFromMetadata(meta, cover, uri);
+          metaOk++;
+        }
+        if (!out) out = byUri.get(uri) || null;
+        if (out && out.albumCover && out.coverLocked !== false) out.coverLocked = true;
+        if (!out) {
+          try {
+            const th = await fetchSpotifyHtml('track', trackId);
+            const te = spotifyEmbedEntity(getSpotifyNextData(th));
+            out = te ? spotifyTrackFromEntity(te, cover, uri) : null;
+          } catch (e) {
+            out = null;
+          }
+        }
+        if (out && !out.albumCover) out.albumCover = cover;
+        done++;
+        if (uris.length > 10 && done % 5 === 0) toast('Importing playlist… ' + done + '/' + uris.length);
+        return out;
+      });
+      tracks = fetched.filter(Boolean);
+      // If song metadata did not answer, keep the embed tracks as they are
+      // and let the cover refresh on open try again.
+      if (!metaOk) {
+        tracks = embedTracks;
+      }
+    }
+
     const pl = createPlaylist(name);
+    pl.sourceId = id;
     pl.tracks = tracks;
     save('playlists');
     toast('Imported ' + tracks.length + ' songs');
@@ -2523,12 +3099,51 @@ function handleAction(act, el, e) {
     case 'albumAdd':
       toast('Added to Your Library');
       break;
-    case 'albumDownload':
-      toast('Downloads are not available.');
+    case 'albumDownload': {
+      if (!currentView) break;
+      let list = [];
+      let label = '';
+      if (currentView._listId) {
+        const l = lists.get(currentView._listId);
+        if (l) {
+          list = l.tracks;
+          label = typeof l.label === 'string' ? l.label.replace(/^(Album|Artist): /, '') : '';
+        }
+      }
+      if (!list.length && currentView.type === 'album') list = currentView.tracks || [];
+      if (!list.length && currentView.type === 'playlist') {
+        list = currentView.playlist.tracks;
+        label = currentView.playlist.name;
+      }
+      if (!list.length && currentView.type === 'group') {
+        list = currentView.tracks || [];
+        label = currentView.title || '';
+      }
+      downloadTracks(list, label);
+      break;
+    }
+    case 'openDownloads':
+      openDownloads();
+      break;
+    case 'openDownloadsFromSettings':
+      closeSettings();
+      openDownloads();
+      break;
+    case 'clearDownloads':
+      clearAllDownloads();
       break;
     case 'albumMore':
       openSheet('Album', '<p class="hint">Album details come from iTunes and the active music source.</p>');
       break;
+    case 'sortPlaylist': {
+      if (!currentView || currentView.type !== 'playlist') break;
+      const body = $('view-body');
+      const top = body.scrollTop;
+      currentView.sort = el.dataset.sort || 'original';
+      renderView();
+      body.scrollTop = top;
+      break;
+    }
     case 'filterReleases': {
       if (!currentView) break;
       const body = $('view-body');
@@ -2707,10 +3322,19 @@ function bindEvents() {
     const cv = currentView;
     if (!cv) return;
     if (cv.type === 'playlist') {
-      openSheet(cv.playlist.name, '<button class="sheet-item danger" data-sheet-act="del">' + ic('trash', 'sm') + '<span class="grow">Delete playlist</span></button>');
+      openSheet(cv.playlist.name, '<button class="sheet-item" data-sheet-act="download">' + ic('download', 'sm') + '<span class="grow">Download playlist</span></button>' +
+        '<button class="sheet-item danger" data-sheet-act="del">' + ic('trash', 'sm') + '<span class="grow">Delete playlist</span></button>');
       $('sheet-body').onclick = (e) => {
-        const btn = e.target.closest('[data-sheet-act="del"]');
+        const btn = e.target.closest('[data-sheet-act]');
         if (!btn) return;
+        if (btn.dataset.sheetAct === 'download') {
+          const tracks = cv.playlist.tracks.slice();
+          const name = cv.playlist.name;
+          closeSheet();
+          downloadTracks(tracks, name);
+          return;
+        }
+        if (btn.dataset.sheetAct !== 'del') return;
         const id = cv.playlist.id;
         closeSheet();
         closeView();
@@ -2861,7 +3485,34 @@ function bindEvents() {
 }
 
 /* ------------------------------------------------------------------ boot */
+function initViewportFix() {
+  const apply = () => {
+    const vv = window.visualViewport;
+    const h = vv && vv.height ? vv.height : window.innerHeight;
+    if (h) document.documentElement.style.setProperty('--app-h', Math.round(h) + 'px');
+    if (window.scrollY || window.scrollX) {
+      try { window.scrollTo(0, 0); } catch (e) { /* ignore */ }
+    }
+  };
+  apply();
+  window.addEventListener('resize', apply);
+  window.addEventListener('orientationchange', () => setTimeout(apply, 120));
+  window.addEventListener('scroll', apply, { passive: true });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', apply);
+    window.visualViewport.addEventListener('scroll', apply);
+  }
+  document.addEventListener('focusout', () => {
+    setTimeout(apply, 60);
+    setTimeout(apply, 300);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) setTimeout(apply, 60);
+  });
+}
+
 function boot() {
+  initViewportFix();
   fillIcons(document);
   bindEvents();
   setupMediaSession();
@@ -2871,6 +3522,7 @@ function boot() {
   updateSourcePill();
   requestAnimationFrame(tick);
   bootModules();
+  initOffline();
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

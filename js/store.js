@@ -71,3 +71,101 @@ function pruneCache(ttlMs) {
     for (const k of alive.slice(0, alive.length - max)) delete state.searchCache[k];
   }
 }
+
+/* ------------------------------------------------------------------ offline downloads (IndexedDB) */
+const OFFLINE_DB = 'spotifin-offline';
+const OFFLINE_STORE = 'tracks';
+let offlineDbPromise = null;
+
+function openOfflineDb() {
+  if (offlineDbPromise) return offlineDbPromise;
+  offlineDbPromise = new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('Offline storage is not available.'));
+      return;
+    }
+    let req;
+    try {
+      req = indexedDB.open(OFFLINE_DB, 1);
+    } catch (e) {
+      reject(e);
+      return;
+    }
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(OFFLINE_STORE)) {
+        db.createObjectStore(OFFLINE_STORE, { keyPath: 'key' });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error('Could not open offline storage.'));
+  });
+  offlineDbPromise.catch(() => {
+    offlineDbPromise = null;
+  });
+  return offlineDbPromise;
+}
+
+async function offlineOp(mode, run) {
+  const db = await openOfflineDb();
+  return new Promise((resolve, reject) => {
+    let tx;
+    try {
+      tx = db.transaction(OFFLINE_STORE, mode);
+    } catch (e) {
+      reject(e);
+      return;
+    }
+    const store = tx.objectStore(OFFLINE_STORE);
+    let result;
+    try {
+      result = run(store);
+    } catch (e) {
+      reject(e);
+      return;
+    }
+    tx.oncomplete = () => resolve(result && result.__value !== undefined ? result.__value : result);
+    tx.onerror = () => reject(tx.error || new Error('Offline storage error.'));
+    tx.onabort = () => reject(tx.error || new Error('Offline storage error.'));
+  });
+}
+
+function wrapRequest(req) {
+  const box = { __value: undefined };
+  req.onsuccess = () => {
+    box.__value = req.result;
+  };
+  return box;
+}
+
+export async function offlinePut(record) {
+  return offlineOp('readwrite', (store) => {
+    store.put(record);
+  });
+}
+
+export async function offlineGet(key) {
+  return offlineOp('readonly', (store) => wrapRequest(store.get(key)));
+}
+
+export async function offlineDelete(key) {
+  return offlineOp('readwrite', (store) => {
+    store.delete(key);
+  });
+}
+
+export async function offlineKeys() {
+  const keys = await offlineOp('readonly', (store) => wrapRequest(store.getAllKeys()));
+  return Array.isArray(keys) ? keys.map(String) : [];
+}
+
+export async function offlineAll() {
+  const list = await offlineOp('readonly', (store) => wrapRequest(store.getAll()));
+  return Array.isArray(list) ? list : [];
+}
+
+export async function offlineClear() {
+  return offlineOp('readwrite', (store) => {
+    store.clear();
+  });
+}
