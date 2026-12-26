@@ -496,16 +496,111 @@ function offlineTrackCopy(track) {
   return copy;
 }
 
+/* Audio from some servers cannot be read by page scripts (CORS). For those
+   songs the file is kept as an opaque response in Cache Storage and played
+   through a site URL that sw.js answers. */
+const OFFLINE_CACHE = 'spotifin-audio-v1';
+
+function offlineVirtualUrl(key) {
+  const base = location.origin + location.pathname.replace(/[^/]*$/, '');
+  return base + '__offline-audio/' + encodeURIComponent(key);
+}
+
+let offlineSwPromise = null;
+function ensureOfflineSw() {
+  if (!('serviceWorker' in navigator)) return Promise.resolve(false);
+  if (offlineSwPromise) return offlineSwPromise;
+  offlineSwPromise = (async () => {
+    try {
+      const reg = await navigator.serviceWorker.register('./sw.js');
+      await navigator.serviceWorker.ready;
+      if (!navigator.serviceWorker.controller && reg.active) {
+        await new Promise((res) => {
+          const t = setTimeout(res, 1500);
+          navigator.serviceWorker.addEventListener('controllerchange', () => { clearTimeout(t); res(); }, { once: true });
+        });
+      }
+      return Boolean(navigator.serviceWorker.controller);
+    } catch (e) {
+      offlineSwPromise = null;
+      return false;
+    }
+  })();
+  return offlineSwPromise;
+}
+
+function verifyAudioUrl(url) {
+  return new Promise((resolve) => {
+    let done = false;
+    let audio;
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      try { audio.removeAttribute('src'); audio.load(); } catch (e) { /* ignore */ }
+      resolve(ok);
+    };
+    try { audio = new Audio(); } catch (e) { resolve(false); return; }
+    audio.preload = 'metadata';
+    audio.muted = true;
+    audio.addEventListener('loadedmetadata', () => finish(true));
+    audio.addEventListener('error', () => finish(false));
+    setTimeout(() => finish(false), 12000);
+    audio.src = url;
+  });
+}
+
+async function saveOpaqueAudio(key, url) {
+  const ready = await ensureOfflineSw();
+  if (!ready || typeof caches === 'undefined') return false;
+  let virtualUrl = '';
+  try {
+    const res = await fetch(url, { mode: 'no-cors', credentials: 'omit' });
+    if (res.type !== 'opaque' && !res.ok) return false;
+    const cache = await caches.open(OFFLINE_CACHE);
+    virtualUrl = offlineVirtualUrl(key);
+    await cache.put(new Request(virtualUrl), res);
+  } catch (e) {
+    return false;
+  }
+  const ok = await verifyAudioUrl(virtualUrl);
+  if (!ok) {
+    try {
+      const cache = await caches.open(OFFLINE_CACHE);
+      await cache.delete(virtualUrl);
+    } catch (e) { /* ignore */ }
+    return false;
+  }
+  return true;
+}
+
+async function deleteOpaqueAudio(key) {
+  try {
+    if (typeof caches === 'undefined') return;
+    const cache = await caches.open(OFFLINE_CACHE);
+    await cache.delete(offlineVirtualUrl(key));
+  } catch (e) { /* ignore */ }
+}
+
 async function offlineStreamFor(track) {
   const key = trackKey(track);
   if (!offlineSet.has(key)) return null;
   if (offlineUrls.has(key)) return offlineUrls.get(key);
   try {
     const rec = await offlineGet(key);
-    if (!rec || !rec.blob) return null;
-    const url = URL.createObjectURL(rec.blob);
-    offlineUrls.set(key, url);
-    return url;
+    if (!rec) return null;
+    if (rec.blob) {
+      const url = URL.createObjectURL(rec.blob);
+      offlineUrls.set(key, url);
+      return url;
+    }
+    if (rec.opaque) {
+      const ready = await ensureOfflineSw();
+      if (!ready) return null;
+      const url = offlineVirtualUrl(key);
+      offlineUrls.set(key, url);
+      return url;
+    }
+    return null;
   } catch (e) {
     return null;
   }
@@ -519,6 +614,7 @@ async function initOffline() {
   } catch (e) {
     /* Offline storage is not available in this browser. */
   }
+  ensureOfflineSw();
   updateOfflineSummary();
   if (activeTab === 'library') renderLibrary();
   if (currentView && currentView.type === 'downloads') refreshDownloadsView();
@@ -561,22 +657,18 @@ function audioProxyCandidates(url) {
   return out;
 }
 
-async function fetchAudioBlob(url) {
-  const get = async (u) => {
-    const res = await fetch(u, { mode: 'cors', credentials: 'omit' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const blob = await res.blob();
-    if (!blob || !blob.size) throw new Error('The audio file was empty.');
-    return blob;
-  };
-  try {
-    return await get(url);
-  } catch (e) {
-    /* try a proxy below */
-  }
+async function fetchAudioDirect(url) {
+  const res = await fetch(url, { mode: 'cors', credentials: 'omit' });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const blob = await res.blob();
+  if (!blob || !blob.size) throw new Error('The audio file was empty.');
+  return blob;
+}
+
+async function fetchAudioViaProxies(url) {
   for (const proxy of audioProxyCandidates(url)) {
     try {
-      return await get(proxy);
+      return await fetchAudioDirect(proxy);
     } catch (e) {
       /* try the next proxy */
     }
@@ -596,8 +688,22 @@ async function downloadTrack(track) {
     if (stream.streamType === 'hls' || /\.m3u8(\?|$)/i.test(stream.streamUrl)) {
       throw new Error('This song is only a stream and cannot be saved.');
     }
-    const blob = await fetchAudioBlob(stream.streamUrl);
-    await offlinePut({ key, blob, track: offlineTrackCopy(track), size: blob.size, ts: Date.now() });
+    let blob = null;
+    let opaque = false;
+    try {
+      blob = await fetchAudioDirect(stream.streamUrl);
+    } catch (e) {
+      blob = null;
+    }
+    if (!blob) {
+      opaque = await saveOpaqueAudio(key, stream.streamUrl);
+      if (!opaque) blob = await fetchAudioViaProxies(stream.streamUrl);
+    }
+    if (opaque) {
+      await offlinePut({ key, track: offlineTrackCopy(track), size: 0, ts: Date.now(), opaque: true });
+    } else {
+      await offlinePut({ key, blob, track: offlineTrackCopy(track), size: blob.size, ts: Date.now() });
+    }
     offlineSet.add(key);
     updateOfflineSummary();
     return 'saved';
@@ -608,6 +714,7 @@ async function downloadTrack(track) {
 
 async function removeDownload(track) {
   const key = trackKey(track);
+  await deleteOpaqueAudio(key);
   try {
     await offlineDelete(key);
   } catch (e) { /* ignore */ }
@@ -689,6 +796,9 @@ async function refreshDownloadsView() {
 }
 
 async function clearAllDownloads() {
+  try {
+    if (typeof caches !== 'undefined') await caches.delete(OFFLINE_CACHE);
+  } catch (e) { /* ignore */ }
   try {
     await offlineClear();
   } catch (e) { /* ignore */ }
