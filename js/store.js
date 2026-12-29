@@ -35,14 +35,34 @@ export const state = {
   searchCache: read('searchCache', {}), // cacheKey -> { ts, data }
 };
 
-export function save(key) {
-  if (key === 'liked' || key === 'playlists' || key === 'recents' || key === 'searches' ||
-      key === 'activeModuleId' || key === 'bridgeUrl' || key === 'bridgeEnabled' || key === 'downloadQuality' || key === 'moduleSettings' || key === 'userModules' || key === 'moduleStats') {
-    write(key, state[key]);
-  } else if (key === 'searchCache') {
-    pruneCache();
-    write(key, state.searchCache);
+let statsTimer = null;
+function flushStats() {
+  if (statsTimer) {
+    clearTimeout(statsTimer);
+    statsTimer = null;
   }
+  write('moduleStats', state.moduleStats);
+}
+
+export function save(key) {
+  if (key === 'moduleStats') {
+    // Stats change during playback. Write them later, not on every song.
+    if (!statsTimer) {
+      statsTimer = setTimeout(() => {
+        statsTimer = null;
+        write('moduleStats', state.moduleStats);
+      }, 1500);
+    }
+    return;
+  }
+  if (key === 'liked' || key === 'playlists' || key === 'recents' || key === 'searches' ||
+      key === 'activeModuleId' || key === 'bridgeUrl' || key === 'bridgeEnabled' || key === 'downloadQuality' || key === 'moduleSettings' || key === 'userModules') {
+    write(key, state[key]);
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', flushStats);
 }
 
 export function cacheGet(key, ttlMs) {
@@ -52,10 +72,10 @@ export function cacheGet(key, ttlMs) {
 }
 
 export function cachePut(key, data, ttlMs) {
+  // Search results stay in memory only. Writing them to localStorage was slow.
   state.searchCache[key] = { ts: Date.now(), data };
   // Drop expired entries and keep the cache small.
   pruneCache(ttlMs);
-  save('searchCache');
 }
 
 function pruneCache(ttlMs) {
@@ -76,6 +96,7 @@ function pruneCache(ttlMs) {
 /* ------------------------------------------------------------------ offline downloads (IndexedDB) */
 const OFFLINE_DB = 'spotifin-offline';
 const OFFLINE_STORE = 'tracks';
+const MODULE_STORE = 'modules';
 let offlineDbPromise = null;
 
 function openOfflineDb() {
@@ -87,7 +108,7 @@ function openOfflineDb() {
     }
     let req;
     try {
-      req = indexedDB.open(OFFLINE_DB, 1);
+      req = indexedDB.open(OFFLINE_DB, 2);
     } catch (e) {
       reject(e);
       return;
@@ -96,6 +117,9 @@ function openOfflineDb() {
       const db = req.result;
       if (!db.objectStoreNames.contains(OFFLINE_STORE)) {
         db.createObjectStore(OFFLINE_STORE, { keyPath: 'key' });
+      }
+      if (!db.objectStoreNames.contains(MODULE_STORE)) {
+        db.createObjectStore(MODULE_STORE, { keyPath: 'key' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -107,17 +131,17 @@ function openOfflineDb() {
   return offlineDbPromise;
 }
 
-async function offlineOp(mode, run) {
+async function offlineOp(mode, run, storeName = OFFLINE_STORE) {
   const db = await openOfflineDb();
   return new Promise((resolve, reject) => {
     let tx;
     try {
-      tx = db.transaction(OFFLINE_STORE, mode);
+      tx = db.transaction(storeName, mode);
     } catch (e) {
       reject(e);
       return;
     }
-    const store = tx.objectStore(OFFLINE_STORE);
+    const store = tx.objectStore(storeName);
     let result;
     try {
       result = run(store);
@@ -169,4 +193,15 @@ export async function offlineClear() {
   return offlineOp('readwrite', (store) => {
     store.clear();
   });
+}
+
+/* Decoded module code cache, so built-in modules decode only once. */
+export async function moduleCodeGet(key) {
+  return offlineOp('readonly', (store) => wrapRequest(store.get(key)), MODULE_STORE);
+}
+
+export async function moduleCodePut(record) {
+  return offlineOp('readwrite', (store) => {
+    store.put(record);
+  }, MODULE_STORE);
 }

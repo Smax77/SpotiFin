@@ -1,5 +1,5 @@
-import { loadModule, createModuleFetch, buildContext, cleanTrack, trackKey } from './engine.js';
-import { state, save, cacheGet, cachePut, offlinePut, offlineGet, offlineDelete, offlineKeys, offlineAll, offlineClear } from './store.js';
+import { loadModule, loadModuleCode, normalizeModuleSource, createModuleFetch, buildContext, cleanTrack, trackKey } from './engine.js';
+import { state, save, cacheGet, cachePut, offlinePut, offlineGet, offlineDelete, offlineKeys, offlineAll, offlineClear, moduleCodeGet, moduleCodePut } from './store.js';
 import { Player } from './player.js';
 
 /* ------------------------------------------------------------------ icons */
@@ -60,8 +60,26 @@ function iconHTML(name, cls = '') {
   return '<span class="ic ' + cls + '">' + renderIcon(name) + '</span>';
 }
 
+// Small image cache, so covers that are used again paint at once.
+const ART_CACHE_MAX = 48;
+const artCache = new Map();
+function cacheArtwork(url) {
+  if (!url || artCache.has(url)) return;
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = url;
+  artCache.set(url, img);
+  if (artCache.size > ART_CACHE_MAX) {
+    const oldest = artCache.keys().next().value;
+    const old = artCache.get(oldest);
+    artCache.delete(oldest);
+    if (old) old.src = '';
+  }
+}
+
 function setCover(img, url) {
   if (url) {
+    cacheArtwork(url);
     if (img.getAttribute('src') !== url) img.src = url;
     img.style.visibility = 'visible';
   } else {
@@ -194,8 +212,10 @@ function contextFor(moduleId, track, qualityOverride) {
   return buildContext(settings, track);
 }
 
-async function addModuleFromText(text, meta = {}) {
-  const loaded = await loadModule(text, { fetch: moduleFetch });
+async function addModuleFromText(text, meta = {}, cachedCode) {
+  const loaded = cachedCode
+    ? loadModuleCode(cachedCode, { fetch: moduleFetch })
+    : await loadModule(text, { fetch: moduleFetch });
   if (modules.has(loaded.info.id)) {
     const existing = modules.get(loaded.info.id);
     if (existing.builtin && meta.source === 'builtin') {
@@ -219,6 +239,29 @@ async function addModuleFromText(text, meta = {}) {
   return entry;
 }
 
+function textSig(s) {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return s.length + ':' + h.toString(36);
+}
+
+// Built-in modules are encrypted. Decode them once and keep the decoded code,
+// so the next start does not repeat the slow decode.
+async function addBuiltinModule(file, text) {
+  const key = 'builtin:' + file;
+  const sig = textSig(text);
+  let code = null;
+  try {
+    const rec = await moduleCodeGet(key);
+    if (rec && rec.sig === sig && typeof rec.code === 'string') code = rec.code;
+  } catch (e) { /* ignore */ }
+  if (!code) {
+    code = await normalizeModuleSource(text);
+    try { await moduleCodePut({ key, sig, code }); } catch (e) { /* ignore */ }
+  }
+  return addModuleFromText(text, { source: 'builtin', builtin: true }, code);
+}
+
 async function bootModules() {
   const tasks = [];
 
@@ -230,7 +273,7 @@ async function bootModules() {
           if (!res.ok) throw new Error('HTTP ' + res.status);
           return res.text();
         })
-        .then((text) => addModuleFromText(text, { source: 'builtin', builtin: true }))
+        .then((text) => addBuiltinModule(file, text))
         .catch((err) => {
           bootError = 'Built-in module did not load: ' + ((err && err.message) || err);
         })
@@ -1034,12 +1077,15 @@ player.subscribe(() => {
     lastCurrentKey = key;
     addRecent(cur);
     updateMediaSession();
-    renderHome();
+    cacheArtwork(cur.albumCover);
+    // Only redraw the screen the user is looking at.
+    if (activeTab === 'home') renderHome();
     if (activeTab === 'library') renderLibrary();
     if (currentView && currentView.type === 'recents') renderView();
   }
   if (cur && player.playing) {
     lastPlayingKey = key;
+    scheduleTick();
   }
   if (cur && player.error && player.error !== lastErrorShown) {
     lastErrorShown = player.error;
@@ -1047,6 +1093,7 @@ player.subscribe(() => {
   }
   if (!player.error) lastErrorShown = '';
   updatePlayerUI();
+  if (!player.loading) scheduleTick();
 });
 
 function updateArtworkEverywhere(track) {
@@ -1068,6 +1115,7 @@ function updateMediaSession() {
       album: t.album || '',
       artwork: t.albumCover ? [{ src: t.albumCover, sizes: '512x512', type: 'image/jpeg' }] : [],
     });
+    cacheArtwork(t.albumCover);
   } catch (e) {
     /* ignore */
   }
@@ -2223,6 +2271,43 @@ async function maybeLoadMoreBy(cv, artist) {
   }
 }
 
+const ROW_CHUNK = 100;
+
+function loadMoreRowsIfNeeded() {
+  const cv = currentView;
+  const st = cv && cv._rowState;
+  if (!st) return;
+  const body = $('view-body');
+  if (!body) return;
+  if (body.scrollTop + body.clientHeight < body.scrollHeight - 900) return;
+  appendMoreRows(cv);
+}
+
+function appendMoreRows(cv) {
+  const st = cv && cv._rowState;
+  if (!st) return;
+  const body = $('view-body');
+  if (!body) return;
+  const end = Math.min(st.tracks.length, st.next + ROW_CHUNK);
+  const rows = [];
+  for (let i = st.next; i < end; i++) {
+    rows.push(st.opts
+      ? trackRowHTML(st.tracks[i], i, st.listId, st.opts)
+      : trackRowHTML(st.tracks[i], i, st.listId, { number: i + 1, art: true, album: true }));
+  }
+  const anchor = $('view-rows-more');
+  if (anchor) anchor.insertAdjacentHTML('beforebegin', rows.join(''));
+  else body.insertAdjacentHTML('beforeend', rows.join(''));
+  fillIcons(body);
+  st.next = end;
+  if (end >= st.tracks.length && anchor) anchor.remove();
+}
+
+function onViewScroll() {
+  updateViewHeader();
+  loadMoreRowsIfNeeded();
+}
+
 function updateViewHeader() {
   const view = $('view');
   if (!view) return;
@@ -2244,6 +2329,7 @@ function renderView() {
   const kindEl = $('view-kind');
   const cv = currentView;
   if (!cv) return;
+  cv._rowState = null;
   const viewType = cv.type === 'group' ? cv.groupType : cv.type;
   view.dataset.view = viewType;
 
@@ -2392,13 +2478,18 @@ function renderView() {
   }
   if (tracks.length) {
     const popular = isArtist ? tracks.slice(0, 10) : tracks;
-    popular.forEach((t, i) => {
-      if (cv.type === 'album' || (cv.type === 'group' && cv.groupType !== 'artist')) {
-        html += trackRowHTML(t, i, listId, { art: false, album: false });
-      } else {
-        html += trackRowHTML(t, i, listId, { number: i + 1, art: true, album: true });
-      }
-    });
+    const rowOpts = (cv.type === 'album' || (cv.type === 'group' && cv.groupType !== 'artist'))
+      ? { art: false, album: false }
+      : null;
+    // Long lists draw the first rows now. More rows come in while you scroll.
+    const first = Math.min(popular.length, ROW_CHUNK);
+    for (let i = 0; i < first; i++) {
+      html += rowOpts
+        ? trackRowHTML(popular[i], i, listId, rowOpts)
+        : trackRowHTML(popular[i], i, listId, { number: i + 1, art: true, album: true });
+    }
+    cv._rowState = popular.length > first ? { listId, tracks: popular, next: first, opts: rowOpts } : null;
+    if (popular.length > first) html += '<div id="view-rows-more"></div>';
   }
   if (isArtist) html += renderArtistReleases(cv);
   if (cv.type === 'releases') html += renderReleasesPage(cv);
@@ -2420,6 +2511,8 @@ function cmpPlaylistText(a, b) {
 
 function sortPlaylistTracks(list, mode) {
   const arr = (list || []).slice();
+  const trackNo = (t) => Number(t.trackNumber) || 0;
+  const discNo = (t) => Number(t.discNumber) || 1;
   if (mode === 'title') {
     arr.sort((a, b) => cmpPlaylistText(a.title, b.title) || cmpPlaylistText(a.artist, b.artist));
   } else if (mode === 'artist') {
@@ -2427,17 +2520,38 @@ function sortPlaylistTracks(list, mode) {
     const artistId = (t) => t.artistId || primaryArtist(t.artist).toLowerCase();
     const albumKey = (t) => (t.albumId || (t.album || '').trim().toLowerCase());
     const albumName = (t) => t.album || '\uffff';
-    const trackNo = (t) => Number(t.trackNumber) || 0;
-    arr.sort((a, b) =>
-      cmpPlaylistText(artistKey(a), artistKey(b)) ||
-      cmpPlaylistText(artistId(a), artistId(b)) ||
-      cmpPlaylistText(albumName(a), albumName(b)) ||
-      cmpPlaylistText(albumKey(a), albumKey(b)) ||
-      (trackNo(a) - trackNo(b)) ||
-      cmpPlaylistText(a.title, b.title));
+    // Keep the album order: disc, then track number, then the order in the list.
+    // Old imports have no track numbers, so their original order stays.
+    const indexed = arr.map((t, i) => ({ t, i }));
+    indexed.sort((A, B) => {
+      const a = A.t;
+      const b = B.t;
+      return (
+        cmpPlaylistText(artistKey(a), artistKey(b)) ||
+        cmpPlaylistText(artistId(a), artistId(b)) ||
+        cmpPlaylistText(albumName(a), albumName(b)) ||
+        cmpPlaylistText(albumKey(a), albumKey(b)) ||
+        (discNo(a) - discNo(b)) ||
+        (trackNo(a) - trackNo(b)) ||
+        (A.i - B.i)
+      );
+    });
+    return indexed.map((x) => x.t);
   } else if (mode === 'album') {
     const an = (t) => t.album || '\uffff';
-    arr.sort((a, b) => cmpPlaylistText(an(a), an(b)) || cmpPlaylistText(a.artist, b.artist) || cmpPlaylistText(a.title, b.title));
+    const indexed = arr.map((t, i) => ({ t, i }));
+    indexed.sort((A, B) => {
+      const a = A.t;
+      const b = B.t;
+      return (
+        cmpPlaylistText(an(a), an(b)) ||
+        cmpPlaylistText(a.artist, b.artist) ||
+        (discNo(a) - discNo(b)) ||
+        (trackNo(a) - trackNo(b)) ||
+        (A.i - B.i)
+      );
+    });
+    return indexed.map((x) => x.t);
   }
   return arr;
 }
@@ -2525,6 +2639,8 @@ function renderShuffleRepeat() {
   rep.innerHTML = iconHTML(player.repeat === 'one' ? 'repeat-one' : 'repeat');
 }
 
+let lastRowKey;
+
 function updatePlayerUI() {
   const t = player.current;
   $('miniplayer').classList.toggle('hidden', !t);
@@ -2562,12 +2678,15 @@ function updatePlayerUI() {
     renderPlayState();
   }
   const curKey = t ? trackKey(t) : null;
-  document.querySelectorAll('.track-row').forEach((row) => {
-    const list = lists.get(row.dataset.list);
-    if (!list) return;
-    const track = list.tracks[Number(row.dataset.idx)];
-    row.classList.toggle('current', Boolean(track && curKey && trackKey(track) === curKey));
-  });
+  if (curKey !== lastRowKey) {
+    lastRowKey = curKey;
+    document.querySelectorAll('.track-row').forEach((row) => {
+      const list = lists.get(row.dataset.list);
+      if (!list) return;
+      const track = list.tracks[Number(row.dataset.idx)];
+      row.classList.toggle('current', Boolean(track && curKey && trackKey(track) === curKey));
+    });
+  }
   if ('mediaSession' in navigator) {
     try {
       navigator.mediaSession.playbackState = player.playing ? 'playing' : 'paused';
@@ -2577,7 +2696,15 @@ function updatePlayerUI() {
   }
 }
 
+let tickRaf = 0;
+function scheduleTick() {
+  if (!tickRaf) tickRaf = requestAnimationFrame(tick);
+}
+
+// Draw the progress bar only while something moves. When the music is paused,
+// no animation frames run, so the phone stays fast and saves battery.
 function tick() {
+  tickRaf = 0;
   const t = player.current;
   if (t) {
     const d = player.duration;
@@ -2594,7 +2721,7 @@ function tick() {
       }
     }
   }
-  requestAnimationFrame(tick);
+  if (player.playing || seekDragging) scheduleTick();
 }
 
 /* ------------------------------------------------------------------ sheets */
@@ -3128,7 +3255,22 @@ function openQueue() {
 }
 
 /* ------------------------------------------------------------------ navigation */
+// Close open detail pages so the tab bar always opens the chosen tab.
+function closePanelsForTab() {
+  viewToken++;
+  viewStack = [];
+  currentView = null;
+  const view = $('view');
+  view.classList.remove('scrolled');
+  $('view-title').textContent = '';
+  if (!view.classList.contains('hidden')) hideOverlay(view);
+  const settings = $('settings');
+  if (settings && !settings.classList.contains('hidden')) hideOverlay(settings);
+  if (sheetOpen) closeSheet();
+}
+
 function switchTab(name) {
+  closePanelsForTab();
   if (name === 'create') {
     openNewPlaylistPrompt(null);
     return;
@@ -3466,7 +3608,7 @@ function bindEvents() {
   // View overlay
   $('view-back').addEventListener('click', closeView);
   $('settings-back').addEventListener('click', closeSettings);
-  $('view-body').addEventListener('scroll', updateViewHeader, { passive: true });
+  $('view-body').addEventListener('scroll', onViewScroll, { passive: true });
   $('view-more').addEventListener('click', () => {
     const cv = currentView;
     if (!cv) return;
@@ -3546,6 +3688,7 @@ function bindEvents() {
     const p = Number(seek.value) / 1000;
     seek.style.setProperty('--p', (p * 100).toFixed(1) + '%');
     $('np-cur').textContent = fmtTime(p * d);
+    scheduleTick();
   });
   const commitSeek = () => {
     if (!seekDragging) return;
@@ -3669,7 +3812,7 @@ function boot() {
   renderLibrary();
   renderSearch();
   updateSourcePill();
-  requestAnimationFrame(tick);
+  scheduleTick();
   bootModules();
   initOffline();
 }

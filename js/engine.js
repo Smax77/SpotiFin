@@ -171,9 +171,8 @@ export function instantiateModule(code, fetchImpl) {
   return mod;
 }
 
-// Read one module file and return { info, module, code }.
-export async function loadModule(text, options = {}) {
-  const code = await normalizeModuleSource(text);
+// Start a module from plain JavaScript code and return { info, module, code }.
+export function loadModuleCode(code, options = {}) {
   const module = instantiateModule(code, options.fetch);
   const info = {
     id: String(module.id || 'module-' + Date.now()).toLowerCase().replace(/[^a-z0-9._-]+/g, '-'),
@@ -185,6 +184,12 @@ export async function loadModule(text, options = {}) {
     settings: module.settings && typeof module.settings === 'object' ? module.settings : {},
   };
   return { info, module, code };
+}
+
+// Read one module file and return { info, module, code }.
+export async function loadModule(text, options = {}) {
+  const code = await normalizeModuleSource(text);
+  return loadModuleCode(code, options);
 }
 
 // Normalize a track returned by a module.

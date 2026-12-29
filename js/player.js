@@ -18,24 +18,38 @@ export class Player {
     this.resolver = null;
     this._skipModules = new Set();
     this._audioRetried = false;
+    this._wantPlay = false;
+    this._prefetching = false;
+    this._next = null; // { track, stream } for the next track
+    this._prefetchTimer = 0;
     this.listeners = new Set();
 
     this.audio.addEventListener('playing', () => {
       this.loading = false;
       this.error = null;
       this.emit();
+      this.schedulePrefetch(900);
     });
-    this.audio.addEventListener('pause', () => this.emit());
+    this.audio.addEventListener('pause', () => {
+      this._wantPlay = false;
+      this.emit();
+    });
     this.audio.addEventListener('waiting', () => {
       this.loading = true;
       this.emit();
     });
     this.audio.addEventListener('durationchange', () => this.emit());
     this.audio.addEventListener('ended', () => this.handleEnded());
+    this.audio.addEventListener('timeupdate', () => {
+      if (this._next || this._prefetching || !this.current) return;
+      const d = this.audio.duration;
+      if (Number.isFinite(d) && d > 0 && this.audio.currentTime / d > 0.5) this.prefetchNext();
+    });
     this.audio.addEventListener('error', () => {
       if (!this.current) return;
       const failed = this.current._playedBy || this.current._m;
       if (failed) this._skipModules.add(failed);
+      this._next = null;
       if (typeof window !== 'undefined' && typeof window.__clearStreamCache === 'function') {
         try { window.__clearStreamCache(); } catch (e) { /* ignore */ }
       }
@@ -109,22 +123,101 @@ export class Player {
   setQueue(tracks, startIndex = 0, contextLabel = '') {
     this.queue = tracks.slice();
     this.contextLabel = contextLabel;
+    this._next = null;
     this.buildOrder(startIndex);
     return this.loadCurrent(true);
   }
 
+  playQueue(tracks, startIndex = 0, contextLabel = '') {
+    return this.setQueue(tracks, startIndex, contextLabel);
+  }
+
+  // Start playback again if the browser paused it on its own (for example
+  // when the phone screen is off and the next track starts after a wait).
+  _playWithRetry(retries = 3) {
+    const token = this.token;
+    if (!this.current) return;
+    this._wantPlay = true;
+    let p;
+    try {
+      p = this.audio.play();
+    } catch (e) {
+      p = Promise.reject(e);
+    }
+    if (!p || typeof p.catch !== 'function') return;
+    p.catch((err) => {
+      if (token !== this.token || !this.current) return;
+      if (err && err.name === 'NotSupportedError') {
+        this.loading = false;
+        this.error = 'Could not load the audio stream.';
+        this.emit();
+        return;
+      }
+      if (retries > 0) {
+        setTimeout(() => {
+          if (token === this.token && this.current && this.audio.paused) this._playWithRetry(retries - 1);
+        }, 350);
+        return;
+      }
+      if (token === this.token && this.current && this.audio.paused) {
+        this.loading = false;
+        this.error = 'Playback did not start. Tap play.';
+        this.emit();
+      }
+    });
+  }
+
+  schedulePrefetch(delay = 0) {
+    clearTimeout(this._prefetchTimer);
+    this._prefetchTimer = setTimeout(() => {
+      if (this.playing) this.prefetchNext();
+    }, delay);
+  }
+
+  // Resolve the next track's stream URL while the current track plays.
+  // Then the next song can start at once, also with the screen off.
+  async prefetchNext() {
+    if (this._prefetching || !this.resolver || !this.current) return;
+    if (this.repeat === 'one') return;
+    const n = this.order.length;
+    if (!n) return;
+    let nextPos = this.pos + 1;
+    if (nextPos >= n) {
+      if (this.repeat !== 'all') return;
+      nextPos = 0;
+    }
+    const nextTrack = this.queue[this.order[nextPos]];
+    if (!nextTrack) return;
+    if (this._next && this._next.track === nextTrack) return;
+    this._prefetching = true;
+    const token = this.token;
+    try {
+      const stream = await this.resolver(nextTrack, { silent: true });
+      if (token === this.token && stream && stream.streamUrl) {
+        this._next = { track: nextTrack, stream };
+      }
+    } catch (e) {
+      /* Try again when the track starts. */
+    } finally {
+      this._prefetching = false;
+    }
+  }
+
   async loadCurrent(autoplay) {
+    clearTimeout(this._prefetchTimer);
     const track = this.index !== undefined ? this.queue[this.index] : null;
     const newTrack = this.current !== track;
     if (newTrack) {
       this._skipModules = new Set();
       this._audioRetried = false;
     }
+    if (this._next && this._next.track !== track) this._next = null;
     const token = ++this.token;
     this.current = track;
     this.error = null;
     this._retried = false;
     if (!track) {
+      this._wantPlay = false;
       this.audio.pause();
       this.audio.removeAttribute('src');
       this.emit();
@@ -134,16 +227,29 @@ export class Player {
     this.emit();
     try {
       if (!this.resolver) throw new Error('No music source is ready.');
-      const stream = await this.resolver(track, { skip: [...this._skipModules] });
-      if (token !== this.token) return;
+      let stream = null;
+      if (this._next && this._next.track === track) {
+        stream = this._next.stream;
+        this._next = null;
+      }
+      if (!stream) {
+        stream = await this.resolver(track, { skip: [...this._skipModules] });
+        if (token !== this.token) return;
+      }
       if (!stream || !stream.streamUrl) throw new Error('The module returned no stream URL.');
       if (stream.track && stream.track.audioQuality && !track.audioQuality) {
         track.audioQuality = stream.track.audioQuality;
       }
+      // Do not call load() here: on iPhone it can stop playback when the
+      // screen is off. Setting src starts the load by itself.
       this.audio.src = stream.streamUrl;
-      this.audio.load();
       if (autoplay) {
-        await this.audio.play();
+        this._wantPlay = true;
+        this._playWithRetry();
+        this.schedulePrefetch(900);
+      } else {
+        this.loading = false;
+        this.emit();
       }
     } catch (err) {
       if (token !== this.token) return;
@@ -151,7 +257,7 @@ export class Player {
       this.error = (err && err.message) || 'Playback failed.';
       this.emit();
     }
-    if (token === this.token) {
+    if (token === this.token && !autoplay) {
       this.loading = false;
       this.emit();
     }
@@ -167,11 +273,9 @@ export class Player {
   toggle() {
     if (!this.current) return;
     if (this.audio.paused) {
-      this.audio.play().catch((err) => {
-        this.error = (err && err.message) || 'Playback failed.';
-        this.emit();
-      });
+      this._playWithRetry();
     } else {
+      this._wantPlay = false;
       this.audio.pause();
     }
   }
@@ -188,6 +292,7 @@ export class Player {
       return this.loadCurrent(true);
     }
     if (auto && this.repeat === 'off') {
+      this._wantPlay = false;
       this.audio.pause();
       this.emit();
       return;
@@ -216,7 +321,7 @@ export class Player {
   handleEnded() {
     if (this.repeat === 'one') {
       this.audio.currentTime = 0;
-      this.audio.play().catch(() => {});
+      this._playWithRetry();
       return;
     }
     this.next(true);
@@ -246,11 +351,14 @@ export class Player {
       this.order = this.queue.map((_, i) => i);
       this.pos = currentQueueIndex === undefined ? 0 : currentQueueIndex;
     }
+    this._next = null;
     this.emit();
   }
 
   cycleRepeat() {
     this.repeat = this.repeat === 'off' ? 'all' : this.repeat === 'all' ? 'one' : 'off';
+    this._next = null;
+    if (this.playing) this.schedulePrefetch(200);
     this.emit();
   }
 
@@ -259,6 +367,7 @@ export class Player {
       const insertAt = this.pos + 1;
       this.queue.push(track);
       this.order.splice(insertAt, 0, this.queue.length - 1);
+      this._next = null;
     } else {
       this.queue.push(track);
       this.order.push(this.queue.length - 1);
@@ -274,6 +383,7 @@ export class Player {
     if (orderPos < this.pos) this.pos--;
     this.queue.splice(queueIndex, 1);
     this.order = this.order.map((i) => (i > queueIndex ? i - 1 : i));
+    this._next = null;
     this.emit();
   }
 }
