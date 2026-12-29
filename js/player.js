@@ -4,7 +4,14 @@ export class Player {
   constructor() {
     this.audio = new Audio();
     this.audio.preload = 'auto';
+    this.audio.volume = 1;
+    this.audio.defaultPlaybackRate = 1;
+    this.audio.playbackRate = 1;
     this.audio.setAttribute('playsinline', '');
+    this.audio.setAttribute('webkit-playsinline', 'webkit-playsinline');
+    this.audio.setAttribute('x-webkit-airplay', 'allow');
+    // Hint to iOS that this is a real media element with background playback.
+    this.audio.setAttribute('controls', '');
     this.queue = [];
     this.order = [];
     this.pos = 0;
@@ -19,6 +26,7 @@ export class Player {
     this._skipModules = new Set();
     this._audioRetried = false;
     this._wantPlay = false;
+    this._pausing = false;
     this._prefetching = false;
     this._next = null; // { track, stream } for the next track
     this._prefetchTimer = 0;
@@ -27,12 +35,27 @@ export class Player {
     this.audio.addEventListener('playing', () => {
       this.loading = false;
       this.error = null;
+      this._wantPlay = true;
+      this._pausing = false;
       this.emit();
       this.schedulePrefetch(900);
     });
     this.audio.addEventListener('pause', () => {
-      this._wantPlay = false;
+      // Only a pause that the user asked for (toggle) clears the wish to
+      // play. A pause that iOS makes on its own (screen off, track change)
+      // must not, so we can try to play again.
+      if (this._pausing) this._wantPlay = false;
       this.emit();
+      if (this._wantPlay && this.current) {
+        // iOS sometimes pauses audio on its own (screen off). Try to start
+        // it again after a short wait.
+        const token = this.token;
+        setTimeout(() => {
+          if (token === this.token && this._wantPlay && this.current && this.audio.paused) {
+            this._playWithRetry();
+          }
+        }, 600);
+      }
     });
     this.audio.addEventListener('waiting', () => {
       this.loading = true;
@@ -145,6 +168,14 @@ export class Player {
       p = Promise.reject(e);
     }
     if (!p || typeof p.catch !== 'function') return;
+    p.then(() => {
+      if (token !== this.token || !this.current) return;
+      if (this.audio.paused && this._wantPlay) {
+        setTimeout(() => {
+          if (token === this.token && this.current && this.audio.paused && this._wantPlay) this._playWithRetry(retries);
+        }, 200);
+      }
+    }).catch(() => {});
     p.catch((err) => {
       if (token !== this.token || !this.current) return;
       if (err && err.name === 'NotSupportedError') {
@@ -275,6 +306,7 @@ export class Player {
     if (this.audio.paused) {
       this._playWithRetry();
     } else {
+      this._pausing = true;
       this._wantPlay = false;
       this.audio.pause();
     }

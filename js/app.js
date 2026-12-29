@@ -2689,7 +2689,17 @@ function updatePlayerUI() {
   }
   if ('mediaSession' in navigator) {
     try {
-      navigator.mediaSession.playbackState = player.playing ? 'playing' : 'paused';
+      const want = player.playing || player._wantPlay;
+      navigator.mediaSession.playbackState = want ? 'playing' : 'paused';
+      if (typeof navigator.mediaSession.setPositionState === 'function' && player.duration) {
+        try {
+          navigator.mediaSession.setPositionState({
+            duration: player.duration,
+            playbackRate: 1,
+            position: Math.min(player.currentTime, player.duration),
+          });
+        } catch (e) { /* ignore */ }
+      }
     } catch (e) {
       /* ignore */
     }
@@ -3763,7 +3773,14 @@ function bindEvents() {
 
   // Pause visual updates when iOS interrupts audio
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) updatePlayerUI();
+    if (!document.hidden) {
+      updatePlayerUI();
+      // iOS may stall audio while the screen is off. Try to start it again
+      // as soon as the app is in the foreground.
+      if (player._wantPlay && player.audio.paused) {
+        try { player._playWithRetry(); } catch (e) { /* ignore */ }
+      }
+    }
   });
   player.audio.addEventListener('pause', () => {
     if ('mediaSession' in navigator) {
