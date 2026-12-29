@@ -271,9 +271,13 @@ export class Player {
       if (stream.track && stream.track.audioQuality && !track.audioQuality) {
         track.audioQuality = stream.track.audioQuality;
       }
-      // Do not call load() here: on iPhone it can stop playback when the
-      // screen is off. Setting src starts the load by itself.
       this.audio.src = stream.streamUrl;
+      // iOS needs an explicit load() to start fetching a new source while
+      // the screen is off. Only call it when nothing is playing, so we do
+      // not interrupt an active track.
+      if (this.audio.paused || this.audio.ended) {
+        try { this.audio.load(); } catch (e) { /* ignore */ }
+      }
       if (autoplay) {
         this._wantPlay = true;
         this._playWithRetry();
