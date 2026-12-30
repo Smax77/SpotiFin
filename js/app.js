@@ -464,6 +464,24 @@ function primaryArtist(name) {
   return (first || String(name || '')).trim();
 }
 
+// Drop a censored copy when an explicit copy of the same song is in the list.
+const EXPLICIT_TAG_RE = /\s*[\(\[]\s*(?:clean|censored|explicit|dirty|parental advisory)[^\)\]]*[\)\]]|\s*[-\u2013\u2014]\s*(?:clean|censored|explicit|dirty)(?:\s+version)?\s*$/gi;
+function explicitBaseTitle(title) {
+  return String(title || '').toLowerCase().replace(EXPLICIT_TAG_RE, ' ').replace(/\s+/g, ' ').trim();
+}
+function explicitSongKey(t) {
+  return explicitBaseTitle(t.title) + '|' + normText(primaryArtist(t.artist));
+}
+function preferExplicit(tracks) {
+  const list = Array.isArray(tracks) ? tracks : [];
+  const hasExplicit = new Set();
+  for (const t of list) {
+    if (t && t.explicit) hasExplicit.add(explicitSongKey(t));
+  }
+  if (!hasExplicit.size) return list;
+  return list.filter((t) => t && (t.explicit || !hasExplicit.has(explicitSongKey(t))));
+}
+
 function similarity(a, b) {
   const x = normText(a);
   const y = normText(b);
@@ -1362,6 +1380,7 @@ function buildSearchGroups(tracks) {
 
 function applySearchResult(seq, tracks, total, entry, failures, isFresh) {
   if (seq !== searchState.seq) return;
+  tracks = preferExplicit(tracks);
   searchState.results = tracks;
   searchState.total = total;
   searchState.loading = false;
@@ -1876,7 +1895,7 @@ function openGroupView(groupType, data) {
     subtitle: data.subtitle || data.artist || '',
     cover: data.cover || '',
     releaseDate: data.releaseDate || '',
-    tracks: data.tracks || [],
+    tracks: preferExplicit(data.tracks || []),
   };
   showOverlay($('view'));
   renderView();
@@ -2118,17 +2137,17 @@ async function fetchItunesAlbumTracks(albumId) {
       albumId: String(t.collectionId || albumId),
       albumCover: String(t.artworkUrl100 || '').replace('100x100', '600x600'),
       duration: Math.round((t.trackTimeMillis || 0) / 1000),
-      explicit: false,
+      explicit: /^explicit$/i.test(String(t.trackExplicitness || '')),
       audioQuality: '',
       url: t.trackViewUrl || '',
     }));
-  return { album: collection || {}, tracks };
+  return { album: collection || {}, tracks: preferExplicit(tracks) };
 }
 
 async function openAlbumGroup(group) {
   const moduleId = (group.tracks && group.tracks[0] && group.tracks[0]._m) || searchState.sourceId || state.activeModuleId;
   const entry = modules.get(moduleId);
-  const tracks = group.tracks || [];
+  const tracks = preferExplicit(group.tracks || []);
   const parsedId = group.id || appleAlbumIdFromTracks(tracks);
   // Ash Baby's getAlbum is a stub, so do not use it.
   const supportsAlbum = entry && typeof entry.module.getAlbum === 'function' && moduleId !== 'tidals-morgk';
@@ -2197,7 +2216,7 @@ async function openAlbum(albumId, moduleId, fallbackGroup) {
     const res = await entry.module.getAlbum(albumId, contextFor(mid));
     if (token !== viewToken) return;
     const album = (res && res.album) || {};
-    const tracks = ((res && res.tracks) || []).map((t) => cleanTrack(t, mid)).filter(Boolean);
+    const tracks = preferExplicit(((res && res.tracks) || []).map((t) => cleanTrack(t, mid)).filter(Boolean));
     if (!tracks.length) throw new Error('The album has no tracks.');
     currentView = { type: 'album', loading: false, album, tracks, moduleId: mid };
     renderView();
